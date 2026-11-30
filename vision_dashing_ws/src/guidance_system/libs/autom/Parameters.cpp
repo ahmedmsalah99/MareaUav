@@ -78,6 +78,7 @@ Parameters::Parameters() {
     abortAltitude = 6.0;
     abortArrivedTol = 0.3;
     geofenceEnable = false;
+    landingGearBelowCenter = 0.0;
     geofenceMargin = 0.0;
     geofenceCeiling = 1e9;
     inspecCircleRadiusGrowth = 0.5;
@@ -369,6 +370,9 @@ bool Parameters::setKey(const std::string& param, double value) {
             else if( !param.compare("CAMERA_TO_DRONE_CENTER_Z_M") )
                 cameraToDroneCenterZ = value;
 
+            else if( !param.compare("LANDING_GEAR_BELOW_CENTER_M") )
+                landingGearBelowCenter = value;
+
             else if( !param.compare("SONAR_TO_DRONE_CENTER_Z_M") )
                 sonarToDroneCenterZ = value;
 
@@ -468,6 +472,7 @@ const std::set<std::string>& Parameters::perModeKeys() {
         "PAD_EST_YAW_OFFSET_RAD",
         "CAMERA_TO_DRONE_CENTER_Z_M",
         "SONAR_TO_DRONE_CENTER_Z_M",
+        "LANDING_GEAR_BELOW_CENTER_M",
         "SENSOR_SWITCH_HEIGHT_M",
         "SEA_CALM_ROLL_MAX_RAD",
         "SEA_CALM_PITCH_MAX_RAD",
@@ -602,6 +607,15 @@ void Parameters::loadLanding(const std::string& dir, const std::string& mode) {
     }
     for (const auto& kv : values) setKey(kv.first, kv.second);
 
+    // The near-pad heights are configured as landing-gear clearances above the pad;
+    // the code compares centre-to-pad heights, so add the gear length once here.
+    compHeightBase   += landingGearBelowCenter;
+    compHeightCap    += landingGearBelowCenter;
+    compBackoffBelow += landingGearBelowCenter;
+    compResumeAbove  += landingGearBelowCenter;
+    goHeightBase     += landingGearBelowCenter;
+    goHeightCap      += landingGearBelowCenter;
+
     if (geofenceEnable) loadGeofenceBoundaries();
 }
 
@@ -707,6 +721,7 @@ const std::vector<std::string>& Parameters::allKeys() {
         "PAD_EST_YAW_OFFSET_RAD",
         "CAMERA_TO_DRONE_CENTER_Z_M",
         "SONAR_TO_DRONE_CENTER_Z_M",
+        "LANDING_GEAR_BELOW_CENTER_M",
         "TOUCH_ACCEL_MATCH_TOL_MPS2",
         "TOUCH_XY_SPEED_MAX_MPS",
         "TOUCH_CONTACT_HOLD_S",
