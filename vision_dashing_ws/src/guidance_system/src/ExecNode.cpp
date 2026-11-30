@@ -83,6 +83,18 @@
 
 using namespace std::chrono_literals;
 
+// ROS 2 parameter-file entry for a node, keyed "<node>" or with a namespace
+// pattern such as "/**/<node>" (all our files use "/**/" so they match any namespace).
+static YAML::Node rosParamsFor(const YAML::Node& root, const std::string& node) {
+    for (const auto& kv : root) {
+        const std::string key = kv.first.as<std::string>();
+        if (key == node || (key.size() > node.size() &&
+                            key.compare(key.size() - node.size() - 1, std::string::npos, "/" + node) == 0))
+            return kv.second["ros__parameters"];
+    }
+    throw std::runtime_error("no '" + node + "' entry");
+}
+
 class ExecutionerNode : public rclcpp::Node
 {
 public:
@@ -374,7 +386,7 @@ private:
       // guidance geofence use), shrunk by setpoint_margin_m.
       const std::string path = ament_index_cpp::get_package_share_directory("mocap_boundaries_check") +
                                "/config/mocap_boundaries.yaml";
-      const YAML::Node b = YAML::LoadFile(path)["mocap_boundaries_check_handler"]["ros__parameters"];
+      const YAML::Node b = rosParamsFor(YAML::LoadFile(path), "mocap_boundaries_check_handler");
       const auto flat = b["vertices_xy"].as<std::vector<double>>();
       std::vector<PolygonFence::Point> v;
       for (size_t i = 0; i + 1 < flat.size(); i += 2) v.push_back({flat[i], flat[i + 1]});

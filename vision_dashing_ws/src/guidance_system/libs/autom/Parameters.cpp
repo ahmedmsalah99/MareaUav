@@ -619,6 +619,18 @@ void Parameters::loadLanding(const std::string& dir, const std::string& mode) {
     if (geofenceEnable) loadGeofenceBoundaries();
 }
 
+// ROS 2 parameter-file entry for a node, keyed "<node>" or with a namespace
+// pattern such as "/**/<node>" (all our files use "/**/" so they match any namespace).
+static YAML::Node rosParamsFor(const YAML::Node& root, const std::string& node) {
+    for (const auto& kv : root) {
+        const std::string key = kv.first.as<std::string>();
+        if (key == node || (key.size() > node.size() &&
+                            key.compare(key.size() - node.size() - 1, std::string::npos, "/" + node) == 0))
+            return kv.second["ros__parameters"];
+    }
+    throw std::runtime_error("no '" + node + "' entry");
+}
+
 void Parameters::loadGeofenceBoundaries() {
     // The lab boundary lives in mocap_boundaries_check's config (that node flags
     // breaches and sends LAND); we only keep setpoints setpoint_margin_m inside it.
@@ -626,7 +638,7 @@ void Parameters::loadGeofenceBoundaries() {
                              "/config/mocap_boundaries.yaml";
     std::cout << "geofence boundaries " << path << std::endl;
     try {
-        const YAML::Node p = YAML::LoadFile(path)["mocap_boundaries_check_handler"]["ros__parameters"];
+        const YAML::Node p = rosParamsFor(YAML::LoadFile(path), "mocap_boundaries_check_handler");
         const auto flat = p["vertices_xy"].as<std::vector<double>>();
         if (flat.size() < 6 || flat.size() % 2 != 0)
             throw std::runtime_error("vertices_xy must hold at least 3 (x, y) pairs");
