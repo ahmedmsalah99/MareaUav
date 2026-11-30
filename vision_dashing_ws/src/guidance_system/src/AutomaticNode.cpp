@@ -372,6 +372,7 @@ private:
         return e;
       };
       status.values = {
+        kv("land_state",        d.landState),   // AbstractLandState::states id
         kv("spa_valid",         d.spaValid),
         kv("heave_valid",       d.heaveValid),
         kv("spa_roll_pred",     d.spaRollPred),

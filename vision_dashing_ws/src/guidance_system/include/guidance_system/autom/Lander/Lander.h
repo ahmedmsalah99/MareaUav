@@ -31,6 +31,9 @@
  * tick in Lander::updateSignals() for logging/plotting (see getGoDiagnostics()).
  */
 struct LandGoDiagnostics {
+    // Landing state machine state (AbstractLandState::states: 0 INIT, 1 INSPE,
+    // 2 HOVERING, 3 HOLD, 4 DESC, 5 ASCE, 6 R2LA, 7 COMP, 8 LAND, 9 LANDING_DONE, 10 ABORT).
+    int    landState      = -1;
     // Inputs
     bool   spaValid       = false;
     bool   heaveValid     = false;
@@ -213,7 +216,7 @@ public:
      * updated every tick in updateSignals(). Published for plotting/debugging.
      */
 
-    LandGoDiagnostics getGoDiagnostics() const { return _goDiag; }
+    LandGoDiagnostics getGoDiagnostics() const { LandGoDiagnostics d = _goDiag; d.landState = _actualState; return d; }
 
     /**
      * @brief Touchdown detection: true once the drone has landed on the pad

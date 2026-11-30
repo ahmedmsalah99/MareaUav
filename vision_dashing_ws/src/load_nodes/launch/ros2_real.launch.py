@@ -1,4 +1,7 @@
 import os
+import sys
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))   # recording.py lives next to this file
+from recording import recording_args, recording_action  # noqa: E402
 
 from launch import LaunchDescription
 from launch.actions import GroupAction
@@ -129,7 +132,7 @@ def generate_launch_description():
 
         # Every node runs in the 'splash' namespace (avoids clashes with other drones in the lab);
     # PX4's DDS topics are under /splash too (PX4_UXRCE_DDS_NS / extras.txt).
-    return LaunchDescription(args + [GroupAction([PushRosNamespace('splash'),
+    return LaunchDescription(args + recording_args('sea') + [recording_action('sea'), GroupAction([PushRosNamespace('splash'),
         SetEnvironmentVariable(name='M2M_MODE', value='2'),
         agent,
         camera,

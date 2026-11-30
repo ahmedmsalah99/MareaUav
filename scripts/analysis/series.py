@@ -1,0 +1,124 @@
+"""Turn bag messages into time series (dicts of numpy arrays), all in world ENU [m].
+
+Ground truth, best first:
+  * mocap lab / mocap sim: the drone and pad rigid bodies from mocap
+    (/splash/drone/pose + /splash/pad/pose, or /splash/mocap/<model>/pose),
+    converted the same way mocap_px4_bridge feeds PX4 (so they share PX4's
+    local frame and the lab polygon);
+  * otherwise the drone from PX4's estimate (vision_position_estimate, ENU) and
+    no pad truth (sim: the vision-vs-gt topic platform_center_gt is used instead).
+"""
+
+import numpy as np
+
+NS = '/splash'
+
+# AbstractLandState::states (guidance_system), published as land_state in landing/diagnostics.
+LAND_STATES = ['INIT', 'INSPE', 'HOVERING', 'HOLD', 'DESC', 'ASCE', 'R2LA', 'COMP', 'LAND',
+               'LANDING_DONE', 'ABORT']
+
+
+def _arr(rows, n):
+    a = np.array(rows, dtype=float) if rows else np.empty((0, n))
+    return a.reshape(-1, n)
+
+
+def mocap_pose_to_enu(p):
+    """mocap_optitrack pose -> PX4 local NED (as mocap_px4_bridge) -> ENU."""
+    return (-p.position.x, -p.position.z, -p.position.y)
+
+
+def pose_series(msgs, convert):
+    rows = [(t,) + convert(m.pose) for t, m in msgs]
+    a = _arr(rows, 4)
+    return {'t': a[:, 0], 'x': a[:, 1], 'y': a[:, 2], 'z': a[:, 3]}
+
+
+def odom_px4_enu_series(msgs):
+    """vision_position_estimate: px4 VehicleOdometry already swapped to ENU by px4_bridge."""
+    a = _arr([(t, m.position[0], m.position[1], m.position[2], m.velocity[2]) for t, m in msgs], 5)
+    return {'t': a[:, 0], 'x': a[:, 1], 'y': a[:, 2], 'z': a[:, 3], 'vz': a[:, 4]}
+
+
+def with_velocity(s):
+    """Add vz by differentiating z (for mocap poses)."""
+    if len(s['t']) > 2 and 'vz' not in s:
+        s['vz'] = np.gradient(s['z'], s['t'])
+    elif 'vz' not in s:
+        s['vz'] = np.zeros_like(s['t'])
+    return s
+
+
+def transform_series(msgs):
+    a = _arr([(t, m.transform.translation.x, m.transform.translation.y, m.transform.translation.z)
+              for t, m in msgs], 4)
+    return {'t': a[:, 0], 'x': a[:, 1], 'y': a[:, 2], 'z': a[:, 3]}
+
+
+def diagnostics_series(msgs):
+    """landing/diagnostics: {key: array} plus 't' (numeric values only)."""
+    out = {'t': []}
+    for t, m in msgs:
+        if not m.status:
+            continue
+        out['t'].append(t)
+        for kv in m.status[0].values:
+            try:
+                v = float(kv.value)
+            except ValueError:
+                continue
+            out.setdefault(kv.key, []).append(v)
+    n = len(out['t'])
+    return {k: np.array(v, dtype=float) for k, v in out.items() if len(v) == n}
+
+
+def sonar_series(msgs):
+    a = _arr([(t, m.z_position, m.z_velocity, float(m.is_valid)) for t, m in msgs], 4)
+    return {'t': a[:, 0], 'z': a[:, 1], 'vz': a[:, 2], 'valid': a[:, 3]}
+
+
+def scalar_series(msgs, field='data'):
+    a = _arr([(t, float(getattr(m, field))) for t, m in msgs], 2)
+    return {'t': a[:, 0], 'v': a[:, 1]}
+
+
+def build(bag):
+    """bag: {topic: [(t, msg)]} -> dict of series (missing topics are left out)."""
+    g = lambda name: bag.get(NS + '/' + name, [])
+    s = {}
+
+    # Drone and pad truth.
+    if g('drone/pose'):
+        s['drone'] = with_velocity(pose_series(g('drone/pose'), mocap_pose_to_enu)); s['truth'] = 'mocap'
+    elif g('mocap/iris/pose'):
+        s['drone'] = with_velocity(pose_series(g('mocap/iris/pose'), mocap_pose_to_enu)); s['truth'] = 'mocap'
+    elif g('vision_position_estimate'):
+        s['drone'] = odom_px4_enu_series(g('vision_position_estimate')); s['truth'] = 'px4'
+    for topic in ('pad/pose', 'mocap/Landing_Site/pose'):
+        if g(topic):
+            s['pad'] = with_velocity(pose_series(g(topic), mocap_pose_to_enu))
+            break
+    if g('vision_position_estimate'):
+        s['drone_est'] = odom_px4_enu_series(g('vision_position_estimate'))
+
+    if g('landing/diagnostics'):
+        s['diag'] = diagnostics_series(g('landing/diagnostics'))
+    if g('platform_center'):
+        s['vision'] = transform_series(g('platform_center'))
+    if g('platform_center_gt'):
+        s['vision_gt'] = transform_series(g('platform_center_gt'))
+    if g('UltrasonicSensor/platform'):
+        s['sonar'] = sonar_series(g('UltrasonicSensor/platform'))
+    for name in ('heave/position', 'heave/velocity', 'heave/prediction_position', 'heave/prediction_velocity'):
+        if g(name):
+            s[name] = scalar_series(g(name))
+    if g('mocap_boundaries/input_setpoint'):
+        s['breach'] = {'t': np.array([t for t, m in g('mocap_boundaries/input_setpoint') if m.out_of_mocap])}
+    return s
+
+
+def interp(series, key, t):
+    """Value of series[key] at times t (linear; NaN outside the data)."""
+    if series is None or len(series['t']) == 0:
+        return np.full(np.shape(t), np.nan)
+    return np.interp(t, series['t'], series[key], left=np.nan, right=np.nan)
