@@ -138,7 +138,7 @@ public:
     vehicle_command_pub_ = create_publisher<px4_msgs::msg::VehicleCommand>(
       "/fmu/in/vehicle_command", px4_qos);
     vehicle_status_sub_ = create_subscription<px4_msgs::msg::VehicleStatus>(
-      "/fmu/out/vehicle_status", px4_qos,
+      "/fmu/out/vehicle_status_v1", px4_qos,   // PX4 1.16: VehicleStatus MESSAGE_VERSION 1 -> _v1 topic
       std::bind(&BridgeNode::onVehicleStatus, this, _1));
     boundary_sub_ = create_subscription<mocap_boundaries_check::msg::InputSetpoint>(
       "/mocap_boundaries/input_setpoint", rclcpp::SensorDataQoS(),
