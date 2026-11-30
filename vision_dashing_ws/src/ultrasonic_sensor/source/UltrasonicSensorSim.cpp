@@ -4,7 +4,7 @@
 
 UltrasonicSensor::UltrasonicSensor() : Node("ultrasonic_sensor", rclcpp::NodeOptions().use_intra_process_comms(true))
 {
-	// _ultrasonic_sensor_sub = this->create_subscription<sensor_msgs::msg::Range>("/ultrasonic/sonar", 1, std::bind(&UltrasonicSensor::setSensorData, this, std::placeholders::_1));
+	// _ultrasonic_sensor_sub = this->create_subscription<sensor_msgs::msg::Range>("ultrasonic/sonar", 1, std::bind(&UltrasonicSensor::setSensorData, this, std::placeholders::_1));
 }
 
 void UltrasonicSensor::setParameters(int trigger, int echo, int timeout)

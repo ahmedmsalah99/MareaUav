@@ -143,8 +143,8 @@
         </camera>
         <plugin name='camera_controller' filename='libgazebo_ros_camera.so'>
           <ros>
-            <namespace>/apriltag</namespace>
-            <remapping>/apriltag/image/image_raw/compressed:=/apriltag/image/compressed/compressed</remapping>
+            <namespace>/splash/apriltag</namespace>
+            <remapping>/splash/apriltag/image/image_raw/compressed:=/splash/apriltag/image/compressed/compressed</remapping>
           </ros>
           <alwaysOn>1</alwaysOn>
           <updateRate>30</updateRate>
@@ -190,7 +190,7 @@
         </ray>
         <plugin name='gazebo_ros_range' filename='libgazebo_ros_ray_sensor.so'>
           <ros>
-            <namespace>/laser</namespace>
+            <namespace>/splash/laser</namespace>
             <remapping>~/out:=sonar</remapping>
           </ros>
           <output_type>sensor_msgs/LaserScan</output_type>

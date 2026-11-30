@@ -132,12 +132,12 @@ public:
 
     // Armed flag (was part of the combined LCM "state").
     control_mode_sub_ = create_subscription<px4_msgs::msg::VehicleControlMode>(
-      "/fmu/out/vehicle_control_mode", px4_qos,
+      "fmu/out/vehicle_control_mode", px4_qos,
       std::bind(&ExecutionerNode::onControlMode, this, std::placeholders::_1));
 
     // Landed flag (was part of the combined LCM "state").
     land_detected_sub_ = create_subscription<px4_msgs::msg::VehicleLandDetected>(
-      "/fmu/out/vehicle_land_detected", px4_qos,
+      "fmu/out/vehicle_land_detected", px4_qos,
       std::bind(&ExecutionerNode::onLandDetected, this, std::placeholders::_1));
 
     // Platform pose (Gazebo plugin output, bridge-mirrored from LCM).
@@ -360,9 +360,9 @@ private:
     for (const auto& t : mission_)
       if (t.action == common::actions::LAND) mission_has_land_ = true;
 
-    ready_pub_ = create_publisher<std_msgs::msg::Bool>("/mission/ready", rclcpp::QoS(rclcpp::KeepLast(1)).reliable());
+    ready_pub_ = create_publisher<std_msgs::msg::Bool>("mission/ready", rclcpp::QoS(rclcpp::KeepLast(1)).reliable());
     estimator_flags_sub_ = create_subscription<px4_msgs::msg::EstimatorStatusFlags>(
-      "/fmu/out/estimator_status_flags", px4_qos,
+      "fmu/out/estimator_status_flags", px4_qos,
       [this](const px4_msgs::msg::EstimatorStatusFlags::SharedPtr m) {
         ev_fused_   = m->cs_ev_pos && m->cs_ev_hgt;
         gnss_fused_ = m->cs_gnss_pos;
@@ -395,7 +395,7 @@ private:
       }
     } else {
       gps_sub_ = create_subscription<px4_msgs::msg::SensorGps>(
-        "/fmu/out/vehicle_gps_position", px4_qos,
+        "fmu/out/vehicle_gps_position", px4_qos,
         [this](const px4_msgs::msg::SensorGps::SharedPtr m) {
           gps_3d_fix_ = m->fix_type >= 3;
           last_gps_time_ = now();

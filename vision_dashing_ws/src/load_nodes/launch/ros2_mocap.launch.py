@@ -1,12 +1,13 @@
 import os
 
 from launch import LaunchDescription
+from launch.actions import GroupAction
 from launch.actions import (DeclareLaunchArgument, ExecuteProcess,
                             SetEnvironmentVariable)
 from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration
 
-from launch_ros.actions import Node
+from launch_ros.actions import Node, PushRosNamespace
 from ament_index_python.packages import get_package_share_directory
 
 
@@ -80,8 +81,8 @@ def generate_launch_description():
         parameters=[{'video_device': LaunchConfiguration('video_device'),
                      'image_size': [640, 480],
                      'output_encoding': 'rgb8'}],
-        remappings=[('image_raw', '/apriltag/image/compressed'),
-                    ('camera_info', '/apriltag/image/camera_info')],
+        remappings=[('image_raw', '/splash/apriltag/image/compressed'),
+                    ('camera_info', '/splash/apriltag/image/camera_info')],
         condition=IfCondition(LaunchConfiguration('start_camera')),
     )
 
@@ -93,8 +94,8 @@ def generate_launch_description():
         executable='republish',
         arguments=['raw', 'compressed'],
         output='screen',
-        remappings=[('in', '/apriltag/image/compressed'),
-                    ('out/compressed', '/apriltag/image/compressed/compressed')],
+        remappings=[('in', '/splash/apriltag/image/compressed'),
+                    ('out/compressed', '/splash/apriltag/image/compressed/compressed')],
         condition=IfCondition(LaunchConfiguration('start_camera')),
     )
 
@@ -119,7 +120,7 @@ def generate_launch_description():
     # ready_pad_pose_topic: pad rigid body for the /mission/ready check (mission has a LAND task).
     exec_node = Node(package='guidance_system', executable='executioner_node', output='screen',
                      parameters=[{'mission_list': 'list_mocap.txt',
-                                  'ready_pad_pose_topic': '/pad/pose'}])
+                                  'ready_pad_pose_topic': '/splash/pad/pose'}])
 
     autom_node = Node(package='guidance_system', executable='autom_node', output='screen',
                       # +90 deg: the camera is turned 90 deg from the nose (rescue/SEARCH heading only).
@@ -155,9 +156,9 @@ def generate_launch_description():
     gps_sync_node = Node(
         package='time_synchro_gps_sys', executable='time_synchro_gps_sys_main', output='screen',
         arguments=['x500_1'],
-        remappings=[('/x500_1/fmu/out/sensor_gps', '/fmu/out/sensor_gps'),
-                    ('/x500_1/fmu/out/vehicle_command_ack', '/fmu/out/vehicle_command_ack'),
-                    ('/x500_1/fmu/in/vehicle_command', '/fmu/in/vehicle_command')],
+        remappings=[('/x500_1/fmu/out/sensor_gps', '/splash/fmu/out/sensor_gps'),
+                    ('/x500_1/fmu/out/vehicle_command_ack', '/splash/fmu/out/vehicle_command_ack'),
+                    ('/x500_1/fmu/in/vehicle_command', '/splash/fmu/in/vehicle_command')],
     )
 
     # Lab boundary check (mocap_boundaries_check): on a breach (drone within 5 cm of a
@@ -170,13 +171,15 @@ def generate_launch_description():
         arguments=['x500_1'],
         parameters=[os.path.join(get_package_share_directory('mocap_boundaries_check'),
                                  'config', 'mocap_boundaries.yaml')],
-        remappings=[('/x500_1/fmu/out/vehicle_odometry', '/fmu/out/vehicle_odometry'),
-                    ('/x500_1/fmu/out/vehicle_status', '/fmu/out/vehicle_status_v1'),  # PX4 1.16 versioned topic
-                    ('/x500_1/fmu/in/vehicle_command', '/fmu/in/vehicle_command'),
-                    ('/x500_1/input_setpoint', '/mocap_boundaries/input_setpoint')],
+        remappings=[('/x500_1/fmu/out/vehicle_odometry', '/splash/fmu/out/vehicle_odometry'),
+                    ('/x500_1/fmu/out/vehicle_status', '/splash/fmu/out/vehicle_status_v1'),  # PX4 1.16 versioned topic
+                    ('/x500_1/fmu/in/vehicle_command', '/splash/fmu/in/vehicle_command'),
+                    ('/x500_1/input_setpoint', '/splash/mocap_boundaries/input_setpoint')],
     )
 
-    return LaunchDescription(args + [
+        # Every node runs in the 'splash' namespace (avoids clashes with other drones in the lab);
+    # PX4's DDS topics are under /splash too (PX4_UXRCE_DDS_NS / extras.txt).
+    return LaunchDescription(args + [GroupAction([PushRosNamespace('splash'),
         SetEnvironmentVariable(name='M2M_MODE', value='1'),
         agent,
         optitrack,
@@ -196,5 +199,5 @@ def generate_launch_description():
         mocap_pad_bridge_node,
         gps_sync_node,
         boundaries_node,
-    ])
+    ])])
 

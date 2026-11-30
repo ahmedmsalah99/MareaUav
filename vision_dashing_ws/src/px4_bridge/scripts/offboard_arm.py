@@ -81,18 +81,18 @@ class OffboardArmer(Node):
         )
 
         self.vehicle_command_pub = self.create_publisher(
-            VehicleCommand, '/fmu/in/vehicle_command', pub_qos)
+            VehicleCommand, '/splash/fmu/in/vehicle_command', pub_qos)
 
         if args.setpoints:
             self.offboard_mode_pub = self.create_publisher(
-                OffboardControlMode, '/fmu/in/offboard_control_mode', pub_qos)
+                OffboardControlMode, '/splash/fmu/in/offboard_control_mode', pub_qos)
             self.setpoint_pub = self.create_publisher(
-                TrajectorySetpoint, '/fmu/in/trajectory_setpoint', pub_qos)
+                TrajectorySetpoint, '/splash/fmu/in/trajectory_setpoint', pub_qos)
             self.create_timer(0.05, self._stream_setpoints)  # 20 Hz
 
         if VehicleCommandAck is not None:
             self.create_subscription(
-                VehicleCommandAck, '/fmu/out/vehicle_command_ack',
+                VehicleCommandAck, '/splash/fmu/out/vehicle_command_ack',
                 self._on_ack, sub_qos)
         else:
             self.get_logger().warn(
@@ -102,7 +102,7 @@ class OffboardArmer(Node):
         self.is_offboard = False
         self.is_armed = False
         if VehicleStatus is not None:
-            for topic in ('/fmu/out/vehicle_status', '/fmu/out/vehicle_status_v1'):
+            for topic in ('/splash/fmu/out/vehicle_status', '/splash/fmu/out/vehicle_status_v1'):
                 self.create_subscription(
                     VehicleStatus, topic, self._on_status, sub_qos)
         else:

@@ -109,7 +109,7 @@ public:
     local_position_sp_pub_     =
       create_publisher<nav_msgs::msg::Odometry>("local_position_sp",       reliable_qos);
     vehicle_command_pub_       =
-      create_publisher<px4_msgs::msg::VehicleCommand>("/fmu/in/vehicle_command", px4_qos);
+      create_publisher<px4_msgs::msg::VehicleCommand>("fmu/in/vehicle_command", px4_qos);
     // Payload release command for payload_releaser (was an LCM publish in Search).
     release_payload_pub_       =
       create_publisher<std_msgs::msg::String>("release_payload", reliable_qos);
@@ -138,11 +138,11 @@ public:
       std::bind(&AutomaticNode::onActualTask, this, std::placeholders::_1));
 
     platform_center_sub_ = create_subscription<geometry_msgs::msg::TransformStamped>(
-      "/platform_center", reliable_qos,
+      "platform_center", reliable_qos,
       std::bind(&AutomaticNode::onPlatformCenter, this, std::placeholders::_1));
 
     rescue_sub_ = create_subscription<geometry_msgs::msg::TransformStamped>(
-      "/rescue", reliable_qos,
+      "rescue", reliable_qos,
       std::bind(&AutomaticNode::onRescue, this, std::placeholders::_1));
 
     ultrasonic_sub_ = create_subscription<ultrasonic_sensor::msg::UltrasonicMsg>(
@@ -154,7 +154,7 @@ public:
       std::bind(&AutomaticNode::onSafetyAck, this, std::placeholders::_1));
 
     gps_sub_ = create_subscription<px4_msgs::msg::SensorGps>(
-      "/fmu/out/vehicle_gps_position", px4_qos,
+      "fmu/out/vehicle_gps_position", px4_qos,
       std::bind(&AutomaticNode::onGps, this, std::placeholders::_1));
 
     rel_pay_fb_sub_ = create_subscription<std_msgs::msg::String>(
@@ -205,7 +205,7 @@ public:
 
     // Drone's own PX4 acceleration estimate — same purpose.
     drone_accel_sub_ = create_subscription<px4_msgs::msg::SensorCombined>(
-      "/fmu/out/sensor_combined", px4_qos,
+      "fmu/out/sensor_combined", px4_qos,
       std::bind(&AutomaticNode::onDroneAccel, this, std::placeholders::_1));
 
     // ── Sensor-staleness timer (1 Hz — matches the original 1-second Duration) ──

@@ -32,7 +32,9 @@
     </link>
 
 	
-    <plugin name="plugin" filename="libpayloadPlugin.so"/>
+    <plugin name="plugin" filename="libpayloadPlugin.so">
+      <ros><namespace>/splash</namespace></ros>   <!-- drone topics under /splash -->
+    </plugin>
 
   </model>
 </sdf>

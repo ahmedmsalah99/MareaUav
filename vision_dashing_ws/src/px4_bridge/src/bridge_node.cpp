@@ -98,20 +98,20 @@ public:
 
     // PX 4 command outputs.
     trajectory_setpoint_pub_ = create_publisher<px4_msgs::msg::TrajectorySetpoint>(
-      "/fmu/in/trajectory_setpoint", 1);
+      "fmu/in/trajectory_setpoint", 1);
     gt_setpoint_pub_ = create_publisher<px4_msgs::msg::TrajectorySetpoint>(
-      "/bridge/gt_trajectory_setpoint", 1);
+      "bridge/gt_trajectory_setpoint", 1);
     offboard_control_mode_pub_ = create_publisher<px4_msgs::msg::OffboardControlMode>(
-      "/fmu/in/offboard_control_mode", 1);
+      "fmu/in/offboard_control_mode", 1);
 
     // RPi-facing translator output.
-    drone_state_pub_ = create_publisher<std_msgs::msg::Float32>("/drone_state", 1);
+    drone_state_pub_ = create_publisher<std_msgs::msg::Float32>("drone_state", 1);
 
     // ==================== ROS 2 subscriptions ====================
 
     // -- Republisher sources --
     odom_sub_ = create_subscription<px4_msgs::msg::VehicleOdometry>(
-      "/fmu/out/vehicle_odometry", px4_qos,
+      "fmu/out/vehicle_odometry", px4_qos,
       std::bind(&BridgeNode::onPx4Odom, this, _1));
     nav_filter_sub_ = create_subscription<ulisse_msgs::msg::NavFilterData>(
       "/ulisse/nav_filter/data", reliable_qos,
@@ -119,7 +119,7 @@ public:
 
     // -- Cached state used by other paths --
     land_detected_sub_ = create_subscription<px4_msgs::msg::VehicleLandDetected>(
-      "/fmu/out/vehicle_land_detected", px4_qos,
+      "fmu/out/vehicle_land_detected", px4_qos,
       std::bind(&BridgeNode::onLandDetected, this, _1));
 
     // -- Command translator --
@@ -136,18 +136,18 @@ public:
     hw_ = (common::runModeFromEnv() == common::RunMode::Mocap ||
            common::runModeFromEnv() == common::RunMode::Hw);
     vehicle_command_pub_ = create_publisher<px4_msgs::msg::VehicleCommand>(
-      "/fmu/in/vehicle_command", px4_qos);
+      "fmu/in/vehicle_command", px4_qos);
     vehicle_status_sub_ = create_subscription<px4_msgs::msg::VehicleStatus>(
-      "/fmu/out/vehicle_status_v1", px4_qos,   // PX4 1.16: VehicleStatus MESSAGE_VERSION 1 -> _v1 topic
+      "fmu/out/vehicle_status_v1", px4_qos,   // PX4 1.16: VehicleStatus MESSAGE_VERSION 1 -> _v1 topic
       std::bind(&BridgeNode::onVehicleStatus, this, _1));
     boundary_sub_ = create_subscription<mocap_boundaries_check::msg::InputSetpoint>(
-      "/mocap_boundaries/input_setpoint", rclcpp::SensorDataQoS(),
+      "mocap_boundaries/input_setpoint", rclcpp::SensorDataQoS(),
       std::bind(&BridgeNode::onBoundary, this, _1));
     manual_control_sub_ = create_subscription<px4_msgs::msg::ManualControlSetpoint>(
-      "/fmu/out/manual_control_setpoint", px4_qos,
+      "fmu/out/manual_control_setpoint", px4_qos,
       std::bind(&BridgeNode::onManualControl, this, _1));
     mission_ready_sub_ = create_subscription<std_msgs::msg::Bool>(
-      "/mission/ready", reliable_qos,
+      "mission/ready", reliable_qos,
       std::bind(&BridgeNode::onMissionReady, this, _1));
 
     // ==================== Timers ====================
