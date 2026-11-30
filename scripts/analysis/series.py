@@ -109,6 +109,11 @@ def build(bag):
         s['vision_gt'] = transform_series(g('platform_center_gt'))
     if g('UltrasonicSensor/platform'):
         s['sonar'] = sonar_series(g('UltrasonicSensor/platform'))
+    if g('UltrasonicSensor/raw'):
+        # every raw measurement, stamped when it was taken (range NaN = no valid echo)
+        raw = g('UltrasonicSensor/raw')
+        a = _arr([(m.header.stamp.sec + m.header.stamp.nanosec * 1e-9, float(m.range)) for _, m in raw], 2)
+        s['sonar_raw'] = {'t': a[:, 0], 'range': a[:, 1]}
     for name in ('heave/position', 'heave/velocity', 'heave/prediction_position', 'heave/prediction_velocity'):
         if g(name):
             s[name] = scalar_series(g(name))

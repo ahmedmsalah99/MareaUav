@@ -11,7 +11,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
-from metrics import detect_touchdown, sonar_fit, sonar_samples, state_segments  # noqa: E402
+from metrics import detect_touchdown, sonar_fit, sonar_samples, sonar_timing, state_segments  # noqa: E402
 from series import interp  # noqa: E402
 
 plt.rcParams.update({
@@ -149,6 +149,31 @@ def sonar_calibration(s, out_dir):
     return _save(fig, out_dir, 'sonar_calibration')
 
 
+def sonar_timing_fig(s, out_dir):
+    """Raw sonar over time (no-echo marked) and the time between measurements (freezes / delays)."""
+    raw = s.get('sonar_raw')
+    if raw is None or len(raw['t']) < 2:
+        return None
+    t0, t, r = _t0(s), raw['t'], raw['range']
+    ok = np.isfinite(r)
+    tm = sonar_timing(s)
+    fig, (a1, a2) = plt.subplots(2, 1, figsize=(W, 3.8), gridspec_kw={'height_ratios': [2, 1]})
+    a1.plot(t[ok] - t0, r[ok], '.', ms=2, label='raw (valid)')
+    if np.any(~ok):
+        a1.plot(t[~ok] - t0, np.zeros(np.sum(~ok)), 'x', ms=3, color='C3', label='no valid echo')
+    son = s.get('sonar')
+    if son is not None and len(son['t']):
+        a1.plot(son['t'] - t0, son['z'], lw=1, color='k', label='filtered')
+    a1.set_ylabel('distance [m]'); a1.set_xlabel('time [s]'); a1.legend(ncol=3, fontsize=7)
+    a2.hist(np.diff(t) * 1e3, bins=60, color='C0')
+    a2.set_yscale('log'); a2.set_xlabel('time between measurements [ms]'); a2.set_ylabel('count')
+    a2.set_title(f"rate {tm['sonar_raw_rate_hz']:.1f} Hz, max gap {tm['sonar_gap_max_ms']:.0f} ms, "
+                 f"valid {100 * tm['sonar_raw_valid_fraction']:.0f} %, longest no-echo {tm['sonar_longest_no_echo_s']:.2f} s",
+                 fontsize=8)
+    fig.tight_layout()
+    return _save(fig, out_dir, 'sonar_timing')
+
+
 def touchdown_points(ax, points, pad_half_size=None):
     """Pad-centred touchdown plot. points: {label: (dx_array, dy_array)} in metres."""
     for r in (0.05, 0.10, 0.20):
@@ -219,4 +244,4 @@ def go_nogo(s, out_dir):
     return _save(fig, out_dir, 'go_nogo')
 
 
-ALL = [height_states, vision_error, sonar_vs_truth, sonar_calibration, heave, go_nogo]   # + trajectory_top, touchdown (extra args)
+ALL = [height_states, vision_error, sonar_vs_truth, sonar_calibration, sonar_timing_fig, heave, go_nogo]   # + trajectory_top, touchdown (extra args)
