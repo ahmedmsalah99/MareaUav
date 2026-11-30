@@ -20,7 +20,7 @@ static Rescue_tag TAGS;
 AprilTag2RescueNode::AprilTag2RescueNode() : Node("apriltag2rescue", "apriltagrescue", rclcpp::NodeOptions().use_intra_process_comms(true))
 {
 
-	sub_img = this->create_subscription<sensor_msgs::msg::CompressedImage>("/apriltag/image/compressed/compressed",
+	sub_img = this->create_subscription<sensor_msgs::msg::CompressedImage>("apriltag/image/compressed/compressed",
 		rclcpp::QoS(rclcpp::QoSInitialization(rmw_qos_profile_sensor_data.history,rmw_qos_profile_sensor_data.depth),rmw_qos_profile_sensor_data),
 		std::bind(&AprilTag2RescueNode::onImage, this, std::placeholders::_1));
 	rmw_qos_profile_t tf_qos_profile = rmw_qos_profile_default;
@@ -28,7 +28,7 @@ AprilTag2RescueNode::AprilTag2RescueNode() : Node("apriltag2rescue", "apriltagre
 
 
 
-	odometry_sub = this->create_subscription<px4_msgs::msg::VehicleOdometry>("/fmu/out/vehicle_odometry",
+	odometry_sub = this->create_subscription<px4_msgs::msg::VehicleOdometry>("fmu/out/vehicle_odometry",
 		rclcpp::QoS(rclcpp::QoSInitialization(rmw_qos_profile_sensor_data.history,rmw_qos_profile_sensor_data.depth),rmw_qos_profile_sensor_data),
 	 	std::bind(&AprilTag2RescueNode::getDroneOdometry, this, std::placeholders::_1));
 	//tf of each tags in the scene
@@ -38,7 +38,7 @@ AprilTag2RescueNode::AprilTag2RescueNode() : Node("apriltag2rescue", "apriltagre
 	//pub_detections = this->create_publisher<apriltag_msgs::msg::AprilTagDetectionArray>("detections");
 
 	// rescue tag topic
-	pub_rescuePosition = this->create_publisher<geometry_msgs::msg::TransformStamped>("/rescue",1);
+	pub_rescuePosition = this->create_publisher<geometry_msgs::msg::TransformStamped>("rescue",1);
 
 	// Camera intrinsics at 640x480. Real Pi camera (mocap, hw): calibrated values.
 	// Gazebo (sim, mocap in sim): the simulated camera (80 deg FOV).

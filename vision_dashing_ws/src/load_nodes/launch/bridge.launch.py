@@ -17,7 +17,7 @@ def generate_launch_description():
     #             output='screen',
     #             respawn=True,
     #             respawn_delay=2.0,
-    #             arguments=['/laser/sonar', '/ultrasonic/sonar', 'sensor_msgs/msg/Range', \
+    #             arguments=['/splash/laser/sonar', '/splash/ultrasonic/sonar', 'sensor_msgs/msg/Range', \
     #                         '{ \
     #                             header: { \
     #                                     stamp: {sec: m.header.stamp.sec, nanosec: m.header.stamp.nanosec}, \
@@ -39,8 +39,8 @@ def generate_launch_description():
     respawn=True,
     respawn_delay=2.0,
     arguments=[
-        '/laser/sonar', 
-        '/ultrasonic/sonar', 
+        '/splash/laser/sonar', 
+        '/splash/ultrasonic/sonar', 
         'sensor_msgs/msg/Range',
         # Use a simple Python expression. 
         # Note: We remove the extra quotes around the math to let relay_field evaluate it directly.

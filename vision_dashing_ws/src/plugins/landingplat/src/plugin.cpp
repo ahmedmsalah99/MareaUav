@@ -454,7 +454,7 @@ namespace gazebo
                     auto it = _mocap_pubs.find(name);
                     if (it == _mocap_pubs.end()) {
                         it = _mocap_pubs.emplace(name, _ros_node->create_publisher<geometry_msgs::msg::PoseStamped>(
-                                 "/mocap/" + name + "/pose", rclcpp::QoS(10))).first;
+                                 "mocap/" + name + "/pose", rclcpp::QoS(10))).first;
                     }
                     const ignition::math::Pose3d p = model->WorldPose();
                     // Raw Motive (Z-up) pose of this body.

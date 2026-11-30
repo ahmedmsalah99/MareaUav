@@ -1,10 +1,11 @@
 import os
 
 from launch import LaunchDescription
+from launch.actions import GroupAction
 from launch.actions import IncludeLaunchDescription
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 
-from launch_ros.actions import Node
+from launch_ros.actions import Node, PushRosNamespace
 from ament_index_python.packages import get_package_share_directory
 from launch.actions import SetEnvironmentVariable
 
@@ -125,7 +126,9 @@ def generate_launch_description():
         parameters=[{'sample_rate': 10.0, 'fft_window_size': 256}],
     )
 
-    return LaunchDescription([
+    # Every node runs in the 'splash' namespace (avoids clashes with other drones in the lab);
+    # PX4's DDS topics are under /splash too (PX4_UXRCE_DDS_NS / extras.txt).
+    return LaunchDescription([GroupAction([PushRosNamespace('splash'),
         SetEnvironmentVariable(
 			name='M2M_MODE',
 			value='0'
@@ -141,4 +144,4 @@ def generate_launch_description():
         autom_node,
         spa_node,
         heave_node
-    ])
+    ])])

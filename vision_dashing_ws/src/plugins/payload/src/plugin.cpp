@@ -135,7 +135,7 @@ namespace gazebo
                     std::bind(&PayloadManager::positionDroneCallback, this, std::placeholders::_1));
 
                 _gps_sub = _ros_node->create_subscription<px4_msgs::msg::SensorGps>(
-                    "/fmu/out/vehicle_gps_position", px4_qos,
+                    "fmu/out/vehicle_gps_position", px4_qos,
                     std::bind(&PayloadManager::globalPosDroneCallback, this, std::placeholders::_1));
 
                 _pose = _model.get()->WorldPose();

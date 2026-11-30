@@ -695,6 +695,7 @@
 
 
     <plugin name="plugin" filename="libplatformPlugin.so">
+      <ros><namespace>/splash</namespace></ros>   <!-- drone topics under /splash -->
       <enable_wave_rpy>true</enable_wave_rpy>
       <roll_n_modes>3</roll_n_modes>
       <roll_amplitude>0.15</roll_amplitude>

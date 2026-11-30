@@ -44,7 +44,7 @@ int main(int argc, char **argv)
   auto reliable_qos    = rclcpp::QoS(rclcpp::KeepLast(1)).reliable();
 
   auto ultrasonic_sensor_sub = node->create_subscription<sensor_msgs::msg::Range>(
-    "/ultrasonic/sonar", best_effort_qos,
+    "ultrasonic/sonar", best_effort_qos,
     std::bind(&UltrasonicSensor::setSensorData, Sonar1, std::placeholders::_1));
 
   // Replaces: handler.publish("UltrasonicSensor/platform", &temp_plat_filtr)
