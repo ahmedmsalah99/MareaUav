@@ -1,7 +1,7 @@
 # mocap_pad_bridge parameters (mocap lab, M2M_MODE=1, and mocap in sim, M2M_MODE=3).
 # The pad rigid body comes from mocap_optitrack in the lab, from the landingplat plugin in sim
 # (the sim launch file overrides pad_pose_topic). No in-code defaults: a missing key stops the node.
-mocap_pad_bridge:
+/**/mocap_pad_bridge:
   ros__parameters:
     pad_pose_topic:            /splash/pad/pose   # PoseStamped of the pad rigid body (mocap_optitrack config/mocap.yaml)
     pose_timeout_s:            0.3             # Pad not seen for this long: stop publishing (warns) [s]

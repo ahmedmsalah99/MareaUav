@@ -4,7 +4,7 @@
 # parses only one character of the ID).
 # Motive must stream with Up Axis = Z: mocap_px4_bridge's axis conversion assumes it.
 #
-mocap_node:
+/**/mocap_node:
     ros__parameters:
         rigid_bodies:
             2:                                # drone (the lab's x500_2 body). Check the Streaming ID in Motive.

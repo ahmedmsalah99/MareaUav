@@ -1,5 +1,5 @@
 # Apriltag node parameters for M2M_MODE=0 (simulation). Was cfg/platform.yaml + the sim layout in LandingPlatform.h.
-apriltag:
+/**/apriltag:
     apriltag2:
         ros__parameters:
             image_transport: compressed

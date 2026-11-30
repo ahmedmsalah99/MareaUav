@@ -1,4 +1,4 @@
-apriltag:
+/**/apriltag:
     apriltag2:
         ros__parameters:
             family: 16h5            # tag family, one of 16h5, 25h7, 25h9, 36h10, 36h11, 36artoolkit

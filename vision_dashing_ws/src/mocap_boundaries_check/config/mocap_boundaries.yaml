@@ -4,7 +4,7 @@
 #    (GEOFENCE_ENABLE in landing_mocap.yaml / landing_sim_mocap.yaml).
 #
 # Frame: PX4 local frame as ENU (x = east, y = north, z = up) [m].
-mocap_boundaries_check_handler:
+/**/mocap_boundaries_check_handler:
   ros__parameters:
     # Polygon vertices in order, flattened as [x0, y0, x1, y1, ...]. Must be convex.
     vertices_xy: [-0.7911, -2.031,

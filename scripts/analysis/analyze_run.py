@@ -28,7 +28,10 @@ def load_polygon(path):
         import numpy as np
         import yaml
         with open(path) as f:
-            p = yaml.safe_load(f)['mocap_boundaries_check_handler']['ros__parameters']
+            root = yaml.safe_load(f)
+        # key is '/**/mocap_boundaries_check_handler' (or without the namespace pattern)
+        p = next(v for k, v in root.items()
+                 if k.split('/')[-1] == 'mocap_boundaries_check_handler')['ros__parameters']
         v = p['vertices_xy']
         return np.array(v, dtype=float).reshape(-1, 2)
     except Exception:

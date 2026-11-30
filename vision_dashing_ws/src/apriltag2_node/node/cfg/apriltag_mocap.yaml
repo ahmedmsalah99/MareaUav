@@ -1,6 +1,6 @@
 # Apriltag node parameters for M2M_MODE=1 (mocap). Was cfg/platform_real.yaml + the real layout in LandingPlatform.h.
 # Tag 0 (placeholder size 0.001, no layout) is dropped: it is not on the real pad.
-apriltag:
+/**/apriltag:
     apriltag2:
         ros__parameters:
             image_transport: compressed
