@@ -80,8 +80,6 @@ Parameters::Parameters() {
     geofenceEnable = false;
     geofenceMargin = 0.0;
     geofenceCeiling = 1e9;
-    breachMargin = 0.0;
-    breachCeiling = 1e9;
     inspecCircleRadiusGrowth = 0.5;
     altMaxAbovePadMargin = 0.1;
     xyDirectOvershootGain = 0.5;
@@ -604,12 +602,14 @@ void Parameters::loadLanding(const std::string& dir, const std::string& mode) {
     }
     for (const auto& kv : values) setKey(kv.first, kv.second);
 
-    if (geofenceEnable) loadGeofenceBoundaries(dir);
+    if (geofenceEnable) loadGeofenceBoundaries();
 }
 
-void Parameters::loadGeofenceBoundaries(const std::string& dir) {
-    // Lab boundary (same layout as the lab's mocap_boundaries_check config).
-    const std::string path = dir + "/mocap_boundaries.yaml";
+void Parameters::loadGeofenceBoundaries() {
+    // The lab boundary lives in mocap_boundaries_check's config (that node flags
+    // breaches and sends LAND); we only keep setpoints setpoint_margin_m inside it.
+    const std::string path = ament_index_cpp::get_package_share_directory("mocap_boundaries_check") +
+                             "/config/mocap_boundaries.yaml";
     std::cout << "geofence boundaries " << path << std::endl;
     try {
         const YAML::Node p = YAML::LoadFile(path)["mocap_boundaries_check_handler"]["ros__parameters"];
@@ -620,11 +620,8 @@ void Parameters::loadGeofenceBoundaries(const std::string& dir) {
         for (size_t i = 0; i < flat.size(); i += 2) vertices.push_back({flat[i], flat[i + 1]});
         const double zMax = p["z_max_m"].as<double>();
         geofenceMargin = p["setpoint_margin_m"].as<double>();
-        breachMargin   = p["edge_proximity_threshold_m"].as<double>();
         geofence.set(vertices, geofenceMargin);
-        breachFence.set(vertices, breachMargin);
         geofenceCeiling = zMax - geofenceMargin;
-        breachCeiling   = zMax - breachMargin;
     } catch (const std::exception& e) {
         throw std::runtime_error("geofence boundaries (" + path + "): " + e.what());
     }

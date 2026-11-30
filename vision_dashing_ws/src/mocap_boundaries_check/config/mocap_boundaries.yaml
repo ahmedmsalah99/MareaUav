@@ -1,9 +1,7 @@
-# Mocap lab boundaries (the area the cameras cover), used by guidance_system's
-# geofence when GEOFENCE_ENABLE is 1 (landing_mocap.yaml, landing_sim_mocap.yaml).
-#
-# Same layout as the lab's mocap_boundaries_check package config, so it can be
-# handed back to that node unchanged if we use it again; that node ignores
-# setpoint_margin_m.
+# Mocap lab boundaries (the area the cameras cover). The single home of the lab boundary:
+#  - mocap_boundaries_check (this package) flags a breach and sends PX4 LAND;
+#  - guidance_system's geofence keeps setpoints setpoint_margin_m inside it
+#    (GEOFENCE_ENABLE in landing_mocap.yaml / landing_sim_mocap.yaml).
 #
 # Frame: PX4 local frame as ENU (x = east, y = north, z = up) [m].
 mocap_boundaries_check_handler:
@@ -21,5 +19,7 @@ mocap_boundaries_check_handler:
     z_max_m: 2.9                       # ceiling [m]
     # Breach: the drone closer than this to a wall or the ceiling -> PX4 LAND [m].
     edge_proximity_threshold_m: 0.05
-    # Our setpoints are kept this far inside the walls and below the ceiling [m].
+    # While armed, no drone position for this long counts as a breach too [s].
+    stale_timeout_s: 0.3
+    # guidance_system: our setpoints are kept this far inside the walls and below the ceiling [m].
     setpoint_margin_m: 0.20
