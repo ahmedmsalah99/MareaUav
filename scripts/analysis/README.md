@@ -13,7 +13,7 @@ ros2 launch load_nodes ros2_mocap.launch.py bag_dir:=/media/usb/bags
 Bags go to `<bag_dir>/<bag_prefix>_<YYYY-MM-DD_HH-MM-SS>` (default `~/marea_bags`,
 prefix = mode: `sim`, `sim_mocap`, `mocap`, `sea`), zstd-compressed. No camera
 images are recorded, so a run is a few MB per minute and fits on the Pi.
-The topic list is in `vision_dashing_ws/src/load_nodes/launch/recording.py`.
+The topic list is in `vision_dashing_ws/src/load_nodes/launch/recording.launch.py` (included by every experiment launch; the mode comes from `M2M_MODE`).
 In the mocap lab the mocap ground truth (`/splash/drone/pose`, `/splash/pad/pose`)
 is recorded too.
 

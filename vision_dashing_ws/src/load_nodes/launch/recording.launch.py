@@ -1,12 +1,14 @@
-"""Bag recording for the experiment launch files (sim, sim_mocap, mocap, real).
+"""Bag recording, included by the experiment launch files (sim, sim_mocap, mocap, real).
 
-Used by ros2_*.launch.py:
+Included (inside their 'splash' group, after they set M2M_MODE):
 
-    from recording import recording_args, recording_action
-    args = recording_args('mocap')               # default bag name prefix
-    ... LaunchDescription(args + [..., recording_action('mocap')])
+    IncludeLaunchDescription(PythonLaunchDescriptionSource(
+        os.path.join(get_package_share_directory('load_nodes'), 'launch', 'recording.launch.py')))
 
-Launch arguments it adds:
+The mode comes from M2M_MODE (0 sim, 1 mocap, 2 sea, 3 mocap sim): it picks the
+mode-specific topics (mocap ground truth, GPS) and the default bag name prefix.
+
+Launch arguments (also settable on the parent launch's command line):
     record:=true|false   record a bag (default true)
     bag_prefix:=<name>   bag folder name prefix (default: the mode, e.g. 'mocap')
     bag_dir:=<path>      where bags go (default ~/marea_bags)
@@ -20,9 +22,10 @@ landing state/diagnostics, vision estimates, sonar, heave/SPA, PX4 status.
 import datetime
 import os
 
+from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, ExecuteProcess, OpaqueFunction
 from launch.conditions import IfCondition
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import EnvironmentVariable, LaunchConfiguration
 
 NS = '/splash'
 
@@ -49,6 +52,8 @@ _COMMON = [
 # Boat topics are global (the real boat publishes them).
 _GLOBAL = ['/ulisse/nav_filter/data', '/adnav_node/imu_raw']
 
+# M2M_MODE -> mode name (default bag prefix) and its extra topics.
+_MODE_NAMES = {'0': 'sim', '1': 'mocap', '2': 'sea', '3': 'sim_mocap'}
 _PER_MODE = {
     'sim':       [],
     'sim_mocap': ['mocap/iris/pose', 'mocap/Landing_Site/pose', 'fmu/in/vehicle_visual_odometry'],
@@ -57,19 +62,12 @@ _PER_MODE = {
 }
 
 
-def recording_args(default_prefix):
-    return [
-        DeclareLaunchArgument('record', default_value='true',
-                              description='Record a bag of this run (true/false)'),
-        DeclareLaunchArgument('bag_prefix', default_value=default_prefix,
-                              description='Bag folder name prefix (date and time are appended)'),
-        DeclareLaunchArgument('bag_dir', default_value='~/marea_bags',
-                              description='Folder the bags are written to'),
-    ]
-
-
-def _start(context, mode):
-    prefix = LaunchConfiguration('bag_prefix').perform(context)
+def _start(context):
+    m2m = EnvironmentVariable('M2M_MODE', default_value='').perform(context)
+    if m2m not in _MODE_NAMES:
+        raise RuntimeError(f"recording.launch.py: M2M_MODE must be 0-3, got '{m2m}'")
+    mode = _MODE_NAMES[m2m]
+    prefix = LaunchConfiguration('bag_prefix').perform(context) or mode
     bag_dir = os.path.expanduser(LaunchConfiguration('bag_dir').perform(context))
     os.makedirs(bag_dir, exist_ok=True)
     stamp = datetime.datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
@@ -81,9 +79,13 @@ def _start(context, mode):
         output='screen')]
 
 
-def recording_action(mode):
-    """mode: 'sim', 'sim_mocap', 'mocap' or 'sea'."""
-    if mode not in _PER_MODE:
-        raise ValueError(f'unknown recording mode {mode!r}')
-    return OpaqueFunction(function=_start, kwargs={'mode': mode},
-                          condition=IfCondition(LaunchConfiguration('record')))
+def generate_launch_description():
+    return LaunchDescription([
+        DeclareLaunchArgument('record', default_value='true',
+                              description='Record a bag of this run (true/false)'),
+        DeclareLaunchArgument('bag_prefix', default_value='',
+                              description='Bag folder name prefix (default: the mode); date and time are appended'),
+        DeclareLaunchArgument('bag_dir', default_value='~/marea_bags',
+                              description='Folder the bags are written to'),
+        OpaqueFunction(function=_start, condition=IfCondition(LaunchConfiguration('record'))),
+    ])
