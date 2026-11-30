@@ -122,7 +122,7 @@ add_executable(executioner_node ${EXEC_SRCS})
 add_executable(autom_node ${AUTOM_SRCS})
 
 target_link_libraries(safety_handler_node Safetylib)
-target_link_libraries(executioner_node Execlib)
+target_link_libraries(executioner_node Execlib yaml-cpp)   # yaml-cpp: lab boundary for /mission/ready
 target_link_libraries(autom_node Automlib)
 
 ament_target_dependencies(safety_handler_node
@@ -139,6 +139,7 @@ ament_target_dependencies(executioner_node
   rclcpp
   std_msgs
   nav_msgs
+  geometry_msgs
   px4_msgs
   ulisse_msgs
   ament_index_cpp

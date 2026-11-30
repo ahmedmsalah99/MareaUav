@@ -116,8 +116,10 @@ def generate_launch_description():
 
     safety_node = Node(package='guidance_system', executable='safety_handler_node', output='screen')
 
+    # ready_pad_pose_topic: pad rigid body for the /mission/ready check (mission has a LAND task).
     exec_node = Node(package='guidance_system', executable='executioner_node', output='screen',
-                     parameters=[{'mission_list': 'list_mocap.txt'}])
+                     parameters=[{'mission_list': 'list_mocap.txt',
+                                  'ready_pad_pose_topic': '/pad/pose'}])
 
     autom_node = Node(package='guidance_system', executable='autom_node', output='screen',
                       # +90 deg: the camera is turned 90 deg from the nose (rescue/SEARCH heading only).
