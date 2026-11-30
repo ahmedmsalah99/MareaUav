@@ -1,11 +1,13 @@
 import os
 
 from launch import LaunchDescription
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.actions import GroupAction, IncludeLaunchDescription
 from launch.actions import DeclareLaunchArgument, ExecuteProcess, SetEnvironmentVariable
 from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration
 
-from launch_ros.actions import Node
+from launch_ros.actions import Node, PushRosNamespace
 from ament_index_python.packages import get_package_share_directory
 
 
@@ -58,8 +60,8 @@ def generate_launch_description():
         parameters=[{'video_device': LaunchConfiguration('video_device'),
                      'image_size': [640, 480],
                      'output_encoding': 'rgb8'}],
-        remappings=[('image_raw', '/apriltag/image/compressed'),
-                    ('camera_info', '/apriltag/image/camera_info')],
+        remappings=[('image_raw', '/splash/apriltag/image/compressed'),
+                    ('camera_info', '/splash/apriltag/image/camera_info')],
         condition=IfCondition(LaunchConfiguration('start_camera')),
     )
 
@@ -71,8 +73,8 @@ def generate_launch_description():
         executable='republish',
         arguments=['raw', 'compressed'],
         output='screen',
-        remappings=[('in', '/apriltag/image/compressed'),
-                    ('out/compressed', '/apriltag/image/compressed/compressed')],
+        remappings=[('in', '/splash/apriltag/image/compressed'),
+                    ('out/compressed', '/splash/apriltag/image/compressed/compressed')],
         condition=IfCondition(LaunchConfiguration('start_camera')),
     )
 
@@ -91,9 +93,9 @@ def generate_launch_description():
     gps_sync_node = Node(
         package='time_synchro_gps_sys', executable='time_synchro_gps_sys_main', output='screen',
         arguments=['x500_1'],
-        remappings=[('/x500_1/fmu/out/sensor_gps', '/fmu/out/sensor_gps'),
-                    ('/x500_1/fmu/out/vehicle_command_ack', '/fmu/out/vehicle_command_ack'),
-                    ('/x500_1/fmu/in/vehicle_command', '/fmu/in/vehicle_command')],
+        remappings=[('/x500_1/fmu/out/sensor_gps', '/splash/fmu/out/sensor_gps'),
+                    ('/x500_1/fmu/out/vehicle_command_ack', '/splash/fmu/out/vehicle_command_ack'),
+                    ('/x500_1/fmu/in/vehicle_command', '/splash/fmu/in/vehicle_command')],
     )
 
     # ---------- Our nodes ----------
@@ -126,7 +128,9 @@ def generate_launch_description():
     heave_node = Node(package='heave_estimator', executable='heave_estimator_node', output='screen',
                       parameters=[{'sample_rate': 10.0, 'fft_window_size': 256}])
 
-    return LaunchDescription(args + [
+        # Every node runs in the 'splash' namespace (avoids clashes with other drones in the lab);
+    # PX4's DDS topics are under /splash too (PX4_UXRCE_DDS_NS / extras.txt).
+    return LaunchDescription(args + [GroupAction([PushRosNamespace('splash'),
         SetEnvironmentVariable(name='M2M_MODE', value='2'),
         agent,
         camera,
@@ -142,4 +146,6 @@ def generate_launch_description():
         autom_node,
         spa_node,
         heave_node,
-    ])
+        IncludeLaunchDescription(PythonLaunchDescriptionSource(   # bag recording (record:=false to skip)
+            os.path.join(get_package_share_directory('load_nodes'), 'launch', 'recording.launch.py'))),
+    ])])

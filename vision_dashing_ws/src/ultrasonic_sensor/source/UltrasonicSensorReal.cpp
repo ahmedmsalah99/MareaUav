@@ -1,4 +1,5 @@
 #include <iostream>
+#include <cmath>
 extern "C"
 {
 	#include <wiringPi.h>
@@ -8,7 +9,7 @@ extern "C"
 
 UltrasonicSensor::UltrasonicSensor() : Node("ultrasonic_sensor", rclcpp::NodeOptions().use_intra_process_comms(true))
 {
-	// _ultrasonic_sensor_sub = this->create_subscription<sensor_msgs::msg::Range>("/ultrasonic/sonar", 1, std::bind(&UltrasonicSensor::setSensorData, this, std::placeholders::_1));
+	// _ultrasonic_sensor_sub = this->create_subscription<sensor_msgs::msg::Range>("ultrasonic/sonar", 1, std::bind(&UltrasonicSensor::setSensorData, this, std::placeholders::_1));
 }
 
 void UltrasonicSensor::setParameters(int trigger, int echo , int timeout)
@@ -35,15 +36,28 @@ void UltrasonicSensor::setParameters(int trigger, int echo , int timeout)
 
 }
 
+// HC-SR04 timing limits. Every wait below is bounded, so a stuck echo line or a
+// missing echo can never freeze the node.
+static const unsigned int kIdleTimeoutUs = 30000; // echo still high from the previous ping: give up after 30 ms
+static const unsigned int kRiseTimeoutUs = 5000;  // echo normally starts <1 ms after the trigger
+static const double       kMinRangeM     = 0.03;  // closer than this the HC-SR04 is unreliable
+static const double       kMaxRangeM     = 4.0;   // datasheet max; longer echoes are treated as "no echo"
+// Longest echo we wait for: max range round trip plus margin.
+static const unsigned int kFallTimeoutUs = (unsigned int)(2.0 * kMaxRangeM / SpeedOfSound * 1e6) + 2000;
+
 void UltrasonicSensor::TimeOfTravel()
 {
-
+	// Echo high: measure until it falls, bounded by kFallTimeoutUs.
 	startTimeUsec = micros();
-
-	while ( digitalRead(echo) == HIGH );
-
+	while ( digitalRead(echo) == HIGH ) {
+		if ((unsigned int)(micros() - startTimeUsec) > kFallTimeoutUs) {   // no echo / out of range
+			endTimeUsec = startTimeUsec;
+			isValid = false;
+			return;
+		}
+	}
 	endTimeUsec = micros();
-
+	isValid = true;
 }
 
 bool UltrasonicSensor::isExpired( int timeout, long time ) {
@@ -65,31 +79,37 @@ void UltrasonicSensor::setSensorData(const sensor_msgs::msg::Range::SharedPtr r)
 }
 
 
+// One measurement. Returns the distance [m] (NaN if there was no usable echo);
+// GetValidity() tells whether it is within the sensor's reliable range.
 double UltrasonicSensor::getDistance()
 {
-	//firstly, transmit at least 10us high level pulse to the trigger pin.
-	//the sensor requires a short 10us pulse to trigger the module.
-	//these three functions do this for us.
-	delay(10);
+	isValid = false;
+	distanceMeters = NAN;
 
+	// The echo line must be low before a new ping (a late echo from the previous one
+	// would otherwise be measured as a short, wrong distance).
+	unsigned int t0 = micros();
+	while ( digitalRead(echo) == HIGH ) {
+		if ((unsigned int)(micros() - t0) > kIdleTimeoutUs) return distanceMeters;   // echo stuck high
+	}
+
+	// >=10 us trigger pulse.
 	digitalWrite( trigger, HIGH );
+	delayMicroseconds(15);
+	digitalWrite( trigger, LOW );
 
-	delayMicroseconds(20);
-
-	digitalWrite( trigger, LOW);
-
-	//taking the actual time.
+	// Wait for the echo to start (bounded).
 	now = micros();
+	while ( digitalRead(echo) == LOW ) {
+		if ((unsigned int)(micros() - now) > kRiseTimeoutUs) return distanceMeters;  // sensor did not answer
+	}
 
-	//The sensor sets ECHO to high for the amount of time it takes for the pulse to go and 		come back, so it is necessary to measure the amount of time that the ECHO pin stays high.
-	while ( digitalRead(echo) == LOW && isExpired( timeout,now ) );
 	TimeOfTravel();
+	if (!isValid) return distanceMeters;   // no echo within range
 
-
-	travelTimeUsec = endTimeUsec - startTimeUsec;
-
+	travelTimeUsec = (unsigned int)(endTimeUsec - startTimeUsec);
 	distanceMeters = ( (travelTimeUsec/1000000.0)*SpeedOfSound )/2;
-
+	isValid = (distanceMeters >= kMinRangeM && distanceMeters <= kMaxRangeM);
 	return distanceMeters;
 }
 

@@ -65,6 +65,12 @@
 #include <ulisse_msgs/msg/actual_task.hpp>
 #include <ulisse_msgs/msg/safety.hpp>
 #include <ulisse_msgs/msg/safety_ack.hpp>
+#include <px4_msgs/msg/estimator_status_flags.hpp>
+#include <px4_msgs/msg/sensor_gps.hpp>
+#include <geometry_msgs/msg/pose_stamped.hpp>
+#include <std_msgs/msg/bool.hpp>
+#include <yaml-cpp/yaml.h>
+#include <cmath>
 
 // Unchanged application code
 #include "guidance_system/exec/Executioner.h"
@@ -72,8 +78,22 @@
 #include "common/MavState.h"
 #include "utils/TimeHelpers.hpp"
 #include "ament_index_cpp/get_package_share_directory.hpp"
+#include "common/RunMode.h"
+#include "guidance_system/autom/PolygonFence.h"
 
 using namespace std::chrono_literals;
+
+// ROS 2 parameter-file entry for a node, keyed "<node>" or with a namespace
+// pattern such as "/**/<node>" (all our files use "/**/" so they match any namespace).
+static YAML::Node rosParamsFor(const YAML::Node& root, const std::string& node) {
+    for (const auto& kv : root) {
+        const std::string key = kv.first.as<std::string>();
+        if (key == node || (key.size() > node.size() &&
+                            key.compare(key.size() - node.size() - 1, std::string::npos, "/" + node) == 0))
+            return kv.second["ros__parameters"];
+    }
+    throw std::runtime_error("no '" + node + "' entry");
+}
 
 class ExecutionerNode : public rclcpp::Node
 {
@@ -95,7 +115,8 @@ public:
       throw std::runtime_error("task list parse failed");
     }
     RCLCPP_INFO(get_logger(), ".......Parsed");
-    e_.setList(p_.getTaskListParsed());
+    mission_ = p_.getTaskListParsed();
+    e_.setList(mission_);
     e_.init();
 
     // -------- Initialize safety_ack --------
@@ -123,12 +144,12 @@ public:
 
     // Armed flag (was part of the combined LCM "state").
     control_mode_sub_ = create_subscription<px4_msgs::msg::VehicleControlMode>(
-      "/fmu/out/vehicle_control_mode", px4_qos,
+      "fmu/out/vehicle_control_mode", px4_qos,
       std::bind(&ExecutionerNode::onControlMode, this, std::placeholders::_1));
 
     // Landed flag (was part of the combined LCM "state").
     land_detected_sub_ = create_subscription<px4_msgs::msg::VehicleLandDetected>(
-      "/fmu/out/vehicle_land_detected", px4_qos,
+      "fmu/out/vehicle_land_detected", px4_qos,
       std::bind(&ExecutionerNode::onLandDetected, this, std::placeholders::_1));
 
     // Platform pose (Gazebo plugin output, bridge-mirrored from LCM).
@@ -151,6 +172,13 @@ public:
       "/ulisse/ctrl/vehicle_status", reliable_qos,
       std::bind(&ExecutionerNode::onNavTaskStatus, this, std::placeholders::_1));
 
+    // -------- Mission ready (real drone only: M2M_MODE 1 mocap lab, 2 sea) --------
+    // px4_bridge starts offboard only while this is true. Sim modes don't use it.
+    const common::RunMode mode = common::runModeFromEnv();
+    ready_mocap_ = (mode == common::RunMode::Mocap);
+    ready_sea_   = (mode == common::RunMode::Hw);
+    if (ready_mocap_ || ready_sea_) setupMissionReady(px4_qos);
+
     // -------- Periodic tick (5 ms, matching the original Spinner(5).useMilli()) --------
     // Old main always called setState/run and conditionally published every iteration.
     tick_timer_ = create_wall_timer(5ms, std::bind(&ExecutionerNode::tick, this));
@@ -163,6 +191,7 @@ private:
 
   void onVisionPos(const px4_msgs::msg::VehicleOdometry::SharedPtr msg)
   {
+    last_vision_time_ = now();
     // Already ENU thanks to the bridge.
     current_pose_.setX(msg->position[0]);
     current_pose_.setY(msg->position[1]);
@@ -327,10 +356,130 @@ private:
     }
   }
 
+  // ===================== Mission ready =====================
+  //
+  // Real drone only (M2M_MODE 1/2), published on /mission/ready at 5 Hz.
+  //  Always:  drone position fresh; every mission point finite with z >= 0.
+  //  Mocap:   PX4 fusing vision (cs_ev_pos and cs_ev_hgt); drone inside the lab
+  //           polygon (setpoint margin); mission points below the ceiling;
+  //           if the mission has a LAND task, the pad seen by mocap, fresh and
+  //           inside the polygon.
+  //  Sea:     PX4 fusing GNSS (cs_gnss_pos) with a 3D fix. No pad check: the
+  //           drone finds the pad with its camera.
+
+  void setupMissionReady(const rclcpp::QoS& px4_qos)
+  {
+    for (const auto& t : mission_)
+      if (t.action == common::actions::LAND) mission_has_land_ = true;
+
+    ready_pub_ = create_publisher<std_msgs::msg::Bool>("mission/ready", rclcpp::QoS(rclcpp::KeepLast(1)).reliable());
+    estimator_flags_sub_ = create_subscription<px4_msgs::msg::EstimatorStatusFlags>(
+      "fmu/out/estimator_status_flags", px4_qos,
+      [this](const px4_msgs::msg::EstimatorStatusFlags::SharedPtr m) {
+        ev_fused_   = m->cs_ev_pos && m->cs_ev_hgt;
+        gnss_fused_ = m->cs_gnss_pos;
+        last_flags_time_ = now();
+      });
+
+    if (ready_mocap_) {
+      // Lab boundary from mocap_boundaries_check (same file the boundary node and the
+      // guidance geofence use), shrunk by setpoint_margin_m.
+      const std::string path = ament_index_cpp::get_package_share_directory("mocap_boundaries_check") +
+                               "/config/mocap_boundaries.yaml";
+      const YAML::Node b = rosParamsFor(YAML::LoadFile(path), "mocap_boundaries_check_handler");
+      const auto flat = b["vertices_xy"].as<std::vector<double>>();
+      std::vector<PolygonFence::Point> v;
+      for (size_t i = 0; i + 1 < flat.size(); i += 2) v.push_back({flat[i], flat[i + 1]});
+      const double margin = b["setpoint_margin_m"].as<double>();
+      lab_fence_.set(v, margin);
+      lab_ceiling_ = b["z_max_m"].as<double>() - margin;
+
+      if (mission_has_land_) {
+        // Pad rigid body straight from mocap (no in-code default: set by the launch file).
+        const std::string pad_topic = declare_parameter<std::string>("ready_pad_pose_topic");
+        pad_sub_ = create_subscription<geometry_msgs::msg::PoseStamped>(pad_topic, rclcpp::QoS(10),
+          [this](const geometry_msgs::msg::PoseStamped::SharedPtr m) {
+            // mocap_optitrack pose -> PX4 local NED (as mocap_px4_bridge) -> ENU.
+            pad_x_ = -m->pose.position.x;
+            pad_y_ = -m->pose.position.z;
+            last_pad_time_ = now();
+          });
+      }
+    } else {
+      gps_sub_ = create_subscription<px4_msgs::msg::SensorGps>(
+        "fmu/out/vehicle_gps_position", px4_qos,
+        [this](const px4_msgs::msg::SensorGps::SharedPtr m) {
+          gps_3d_fix_ = m->fix_type >= 3;
+          last_gps_time_ = now();
+        });
+    }
+
+    ready_timer_ = create_wall_timer(200ms, std::bind(&ExecutionerNode::publishMissionReady, this));
+    RCLCPP_INFO(get_logger(), "mission ready check on (%s, mission %s a LAND task)",
+                ready_mocap_ ? "mocap" : "sea", mission_has_land_ ? "has" : "has no");
+  }
+
+  bool fresh(const rclcpp::Time& t, double max_age_s)
+  {
+    return t.nanoseconds() != 0 && (now() - t).seconds() <= max_age_s;
+  }
+
+  void publishMissionReady()
+  {
+    std::string why;
+    if (!fresh(last_vision_time_, 0.2)) why = "no fresh drone position";
+    for (const auto& t : mission_) {
+      if (!why.empty()) break;
+      if (!std::isfinite(t.x) || !std::isfinite(t.y) || !std::isfinite(t.z) || t.z < 0.0)
+        why = "invalid mission point (id " + std::to_string(t.id) + ")";
+      else if (ready_mocap_ && t.z > lab_ceiling_)
+        why = "mission point above the lab ceiling (id " + std::to_string(t.id) + ")";
+    }
+    if (why.empty() && ready_mocap_) {
+      if (!fresh(last_flags_time_, 1.0) || !ev_fused_) why = "PX4 not fusing mocap";
+      else if (!lab_fence_.contains(current_pose_.getX(), current_pose_.getY()) || current_pose_.getZ() > lab_ceiling_)
+        why = "drone outside the lab boundary";
+      else if (mission_has_land_ && !fresh(last_pad_time_, 0.3)) why = "pad not seen by mocap";
+      else if (mission_has_land_ && !lab_fence_.contains(pad_x_, pad_y_)) why = "pad outside the lab boundary";
+    }
+    if (why.empty() && ready_sea_) {
+      if (!fresh(last_flags_time_, 1.0) || !gnss_fused_) why = "PX4 not fusing GPS";
+      else if (!fresh(last_gps_time_, 1.0) || !gps_3d_fix_) why = "no 3D GPS fix";
+    }
+
+    std_msgs::msg::Bool msg;
+    msg.data = why.empty();
+    ready_pub_->publish(msg);
+    if (msg.data != last_ready_) {
+      if (msg.data) RCLCPP_INFO(get_logger(), "[READY] mission ready");
+      else          RCLCPP_WARN(get_logger(), "[READY] not ready: %s", why.c_str());
+      last_ready_ = msg.data;
+    } else if (!msg.data) {
+      RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000, "[READY] not ready: %s", why.c_str());
+    }
+  }
+
   // ===================== State =====================
 
   Executioner e_;
   Parser      p_;
+  std::deque<exec::task> mission_;
+
+  // Mission ready (real drone only).
+  bool ready_mocap_ {false}, ready_sea_ {false}, mission_has_land_ {false};
+  bool ev_fused_ {false}, gnss_fused_ {false}, gps_3d_fix_ {false}, last_ready_ {false};
+  double pad_x_ {0.0}, pad_y_ {0.0};
+  PolygonFence lab_fence_;
+  double lab_ceiling_ {0.0};
+  rclcpp::Time last_vision_time_ {0, 0, RCL_ROS_TIME};
+  rclcpp::Time last_flags_time_ {0, 0, RCL_ROS_TIME};
+  rclcpp::Time last_pad_time_ {0, 0, RCL_ROS_TIME};
+  rclcpp::Time last_gps_time_ {0, 0, RCL_ROS_TIME};
+  rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr ready_pub_;
+  rclcpp::Subscription<px4_msgs::msg::EstimatorStatusFlags>::SharedPtr estimator_flags_sub_;
+  rclcpp::Subscription<px4_msgs::msg::SensorGps>::SharedPtr gps_sub_;
+  rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr pad_sub_;
+  rclcpp::TimerBase::SharedPtr ready_timer_;
 
   MavState                              current_pose_;
   int                                   armed_  {0};

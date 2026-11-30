@@ -16,21 +16,21 @@
 
 std::ofstream detectionLog;
 
-AprilTag2Node::AprilTag2Node() : Node("apriltag2", "apriltag", rclcpp::NodeOptions().use_intra_process_comms(true))
+AprilTag2Node::AprilTag2Node() : Node("apriltag2", rclcpp::NodeOptions().use_intra_process_comms(true))
 {
 	// using then the topic name to create a subscription
-	sub_img = this->create_subscription<sensor_msgs::msg::CompressedImage>("/apriltag/image/compressed/compressed",
+	sub_img = this->create_subscription<sensor_msgs::msg::CompressedImage>("apriltag/image/compressed/compressed",
 		rclcpp::QoS(rclcpp::QoSInitialization(rmw_qos_profile_sensor_data.history,rmw_qos_profile_sensor_data.depth),rmw_qos_profile_sensor_data),
 		std::bind(&AprilTag2Node::onImage, this, std::placeholders::_1));
 	rmw_qos_profile_t tf_qos_profile = rmw_qos_profile_default;
 	tf_qos_profile.depth = 1;
 
 
-	odometry_sub = this->create_subscription<px4_msgs::msg::VehicleOdometry>("/fmu/out/vehicle_odometry",
+	odometry_sub = this->create_subscription<px4_msgs::msg::VehicleOdometry>("fmu/out/vehicle_odometry",
 		rclcpp::QoS(rclcpp::QoSInitialization(rmw_qos_profile_sensor_data.history,rmw_qos_profile_sensor_data.depth),rmw_qos_profile_sensor_data),
 		std::bind(&AprilTag2Node::getDroneOdometry, this, std::placeholders::_1));
-	pub_platformCenter = this->create_publisher<geometry_msgs::msg::TransformStamped>("/platform_center",1);
-	pub_platformCenter_gt = this->create_publisher<geometry_msgs::msg::TransformStamped>("/platform_center_gt",1);
+	pub_platformCenter = this->create_publisher<geometry_msgs::msg::TransformStamped>("platform_center",1);
+	pub_platformCenter_gt = this->create_publisher<geometry_msgs::msg::TransformStamped>("platform_center_gt",1);
 
 	declare_parameter<std::string>("family", "36h11");
 	declare_parameter<double>("size", 2.0);
@@ -191,7 +191,7 @@ void AprilTag2Node::onImage(const sensor_msgs::msg::CompressedImage::SharedPtr m
 			pub_it = pub_platformCenter_per_tag.emplace(
 				det->id,
 				this->create_publisher<geometry_msgs::msg::TransformStamped>(
-					"/platform_center/tag_" + std::to_string(det->id), 1)
+					"platform_center/tag_" + std::to_string(det->id), 1)
 			).first;
 		}
 		geometry_msgs::msg::TransformStamped tagPlatformEstimate = tagTransform;

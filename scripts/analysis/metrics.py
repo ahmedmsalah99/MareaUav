@@ -1,0 +1,240 @@
+"""Per-run metrics from the series built by series.build(). Pure numpy (no ROS).
+
+All distances in metres, times in seconds, speeds in m/s. A metric is NaN when
+the run has no data for it (e.g. no pad ground truth outside mocap).
+"""
+
+import numpy as np
+
+from series import LAND_STATES, interp
+
+NAN = float('nan')
+
+
+def state_segments(diag):
+    """[(state_name, t_start, t_end)] from diag['land_state']."""
+    if not diag or 'land_state' not in diag or len(diag['t']) == 0:
+        return []
+    t, st = diag['t'], diag['land_state'].astype(int)
+    segs, start = [], 0
+    for i in range(1, len(st) + 1):
+        if i == len(st) or st[i] != st[start]:
+            name = LAND_STATES[st[start]] if 0 <= st[start] < len(LAND_STATES) else str(st[start])
+            end = t[i] if i < len(st) else t[-1]
+            segs.append((name, t[start], end))
+            start = i
+    return segs
+
+
+def first_time(diag, key, value=1.0):
+    if not diag or key not in diag:
+        return NAN
+    idx = np.nonzero(diag[key] >= value - 1e-9)[0]
+    return float(diag['t'][idx[0]]) if len(idx) else NAN
+
+
+# Touchdown: the drone-pad height "goes flat at the pad level" after the landing starts.
+TOUCH_BAND_M = 0.015    # the height must stay within +-this of the plateau start...
+TOUCH_HOLD_S = 0.5      # ...for at least this long
+TOUCH_LEVEL_M = 0.05    # and the plateau must be within this of the lowest height after the landing start
+TOUCH_LOW_PCT = 2.0     # 'lowest height' = this percentile (robust to single-sample spikes)
+
+
+def relative_height(drone, pad):
+    """(t, drone z - pad z) on the drone's timestamps."""
+    t = drone['t']
+    gap = drone['z'] - interp(pad, 'z', t)
+    ok = ~np.isnan(gap)
+    return t[ok], gap[ok]
+
+
+def detect_touchdown(s):
+    """(t_touch, method). From ground truth: the start of the first flat stretch of the
+    drone-pad height at the pad level after the landing starts. Without pad truth:
+    the guidance's touched_down flag, else entering LANDING_DONE (approximate)."""
+    diag, drone, pad = s.get('diag'), s.get('drone'), s.get('pad')
+    t_start = float(diag['t'][0]) if diag and len(diag['t']) else NAN
+    if drone is not None and pad is not None and not np.isnan(t_start):
+        t, gap = relative_height(drone, pad)
+        sel = t >= t_start
+        t, gap = t[sel], gap[sel]
+        if len(t) > 2:
+            level = np.percentile(gap, TOUCH_LOW_PCT) + TOUCH_LEVEL_M
+            for i in range(len(t)):
+                if gap[i] > level:
+                    continue
+                j = np.searchsorted(t, t[i] + TOUCH_HOLD_S)
+                if j >= len(t):
+                    break
+                if np.all(np.abs(gap[i:j + 1] - gap[i]) <= TOUCH_BAND_M):
+                    return float(t[i]), 'truth_plateau'
+    t_flag = first_time(diag, 'touched_down')
+    if not np.isnan(t_flag):
+        return t_flag, 'touched_down_flag'
+    for name, b, _ in state_segments(diag):
+        if name == 'LANDING_DONE':
+            return float(b), 'landing_done_state'
+    return NAN, 'none'
+
+
+# Sonar characterisation: compare only where it means something.
+SONAR_MIN_TRUTH_M = 0.05   # drone airborne: truth height above this
+SONAR_SAT_TOL_M = 0.01     # readings within this of the max reading count as saturated
+
+
+def sonar_samples(s):
+    """Sonar (raw if recorded, else filtered) vs truth over the samples that can be compared.
+    Returns dict(sonar, truth, t, saturated_fraction, valid_fraction) or None."""
+    drone, pad = s.get('drone'), s.get('pad')
+    raw = s.get('sonar_raw')
+    if raw is not None and len(raw['t']) >= 2:
+        # the raw readings describe the sensor itself (the filtered one lags when moving)
+        son = {'t': raw['t'], 'z': np.nan_to_num(raw['range'], nan=0.0), 'valid': np.isfinite(raw['range']).astype(float)}
+    else:
+        son = s.get('sonar')
+    if son is None or len(son['t']) < 2:
+        return None
+    valid = son['valid'] > 0.5
+    zmax = np.max(son['z'][valid]) if np.any(valid) else np.nan
+    saturated = valid & (son['z'] >= zmax - SONAR_SAT_TOL_M)
+    # only call it saturation if the max is a ceiling the sensor sits on, not a single sample
+    if np.mean(saturated) < 0.02:
+        saturated[:] = False
+    out = {'valid_fraction': float(np.mean(valid)), 'saturated_fraction': float(np.mean(saturated[valid])) if np.any(valid) else NAN,
+           'max_reading': float(zmax)}
+    if drone is None or pad is None:
+        return out
+    truth = interp(drone, 'z', son['t']) - interp(pad, 'z', son['t'])
+    use = valid & ~saturated & ~np.isnan(truth) & (truth > SONAR_MIN_TRUTH_M)
+    if np.any(~saturated & valid):
+        use &= truth < np.max(son['z'][valid & ~saturated]) + 0.2
+    out.update(t=son['t'][use], sonar=son['z'][use], truth=truth[use])
+    return out
+
+
+def sonar_fit(sm):
+    """Linear calibration sonar = scale * truth + offset; residual noise."""
+    if sm is None or 'sonar' not in sm or len(sm['sonar']) < 10:
+        return NAN, NAN, NAN
+    scale, offset = np.polyfit(sm['truth'], sm['sonar'], 1)
+    resid = sm['sonar'] - (scale * sm['truth'] + offset)
+    return float(scale), float(offset), float(np.std(resid))
+
+
+def longest_true_run(t, flags):
+    """Longest time span of consecutive True flags [s]."""
+    best, start = 0.0, None
+    for ti, f in zip(t, flags):
+        if f and start is None:
+            start = ti
+        elif not f and start is not None:
+            best, start = max(best, ti - start), None
+    if start is not None:
+        best = max(best, t[-1] - start)
+    return float(best)
+
+
+def sonar_timing(s):
+    """Raw-sonar timing and reliability (freezes, delays, dropouts, measured range)."""
+    raw = s.get('sonar_raw')
+    keys = ['sonar_raw_rate_hz', 'sonar_gap_median_ms', 'sonar_gap_p99_ms', 'sonar_gap_max_ms',
+            'sonar_gaps_over_100ms', 'sonar_raw_valid_fraction', 'sonar_longest_no_echo_s',
+            'sonar_range_min_m', 'sonar_range_max_m']
+    if raw is None or len(raw['t']) < 2:
+        return {k: NAN for k in keys}
+    t, r = raw['t'], raw['range']
+    gaps = np.diff(t)
+    ok = np.isfinite(r)
+    return {
+        'sonar_raw_rate_hz': float(len(t) / (t[-1] - t[0])),
+        'sonar_gap_median_ms': float(np.median(gaps) * 1e3),
+        'sonar_gap_p99_ms': float(np.percentile(gaps, 99) * 1e3),
+        'sonar_gap_max_ms': float(np.max(gaps) * 1e3),
+        'sonar_gaps_over_100ms': float(np.sum(gaps > 0.1)),
+        'sonar_raw_valid_fraction': float(np.mean(ok)),
+        'sonar_longest_no_echo_s': longest_true_run(t, ~ok),
+        'sonar_range_min_m': float(np.min(r[ok])) if np.any(ok) else NAN,
+        'sonar_range_max_m': float(np.max(r[ok])) if np.any(ok) else NAN,
+    }
+
+
+def run_metrics(s):
+    m = {}
+    diag = s.get('diag')
+    drone, pad = s.get('drone'), s.get('pad')
+
+    # Run outline.
+    t_all = np.concatenate([v['t'] for v in s.values() if isinstance(v, dict) and len(v.get('t', [])) > 0]) \
+        if any(isinstance(v, dict) for v in s.values()) else np.array([])
+    m['duration_s'] = float(t_all.max() - t_all.min()) if len(t_all) else NAN
+    segs = state_segments(diag)
+    for name in LAND_STATES:
+        m[f'time_in_{name}_s'] = float(sum(e - b for n, b, e in segs if n == name))
+    m['aborted'] = float(any(n == 'ABORT' for n, _, _ in segs))
+    m['boundary_breach'] = float(len(s.get('breach', {}).get('t', [])) > 0)
+
+    # Landing.
+    t_land_start = float(diag['t'][0]) if diag and len(diag['t']) else NAN
+    t_touch, method = detect_touchdown(s)
+    t_go = first_time(diag, 'landing_go')
+    m['touchdown_method'] = method
+    m['landed'] = float(not np.isnan(t_touch))
+    m['landing_time_s'] = t_touch - t_land_start if not np.isnan(t_touch) else NAN
+    m['go_to_touch_s'] = t_touch - t_go if not (np.isnan(t_touch) or np.isnan(t_go)) else NAN
+
+    # Touchdown accuracy (needs pad truth): drone - pad at contact, and the relative
+    # vertical speed just before it (mean over the last 0.1 s).
+    if pad is not None and drone is not None and not np.isnan(t_touch):
+        dx = interp(drone, 'x', t_touch) - interp(pad, 'x', t_touch)
+        dy = interp(drone, 'y', t_touch) - interp(pad, 'y', t_touch)
+        m['touch_dx_m'], m['touch_dy_m'] = float(dx), float(dy)
+        m['touch_xy_error_m'] = float(np.hypot(dx, dy))
+        tb = np.linspace(t_touch - 0.1, t_touch, 6)
+        m['touch_rel_vz_mps'] = float(np.nanmean(interp(drone, 'vz', tb) - interp(pad, 'vz', tb)))
+    else:
+        m['touch_dx_m'] = m['touch_dy_m'] = m['touch_xy_error_m'] = m['touch_rel_vz_mps'] = NAN
+
+    # COMP: how well the drone kept its height above the heaving pad.
+    comp = [(b, e) for n, b, e in segs if n == 'COMP']
+    if comp and pad is not None and drone is not None:
+        ts = np.concatenate([drone['t'][(drone['t'] >= b) & (drone['t'] <= e)] for b, e in comp])
+        gap = interp(drone, 'z', ts) - interp(pad, 'z', ts)
+        gap = gap[~np.isnan(gap)]
+        m['comp_gap_mean_m'] = float(np.mean(gap)) if len(gap) else NAN
+        m['comp_gap_std_m'] = float(np.std(gap)) if len(gap) else NAN
+        m['comp_gap_min_m'] = float(np.min(gap)) if len(gap) else NAN
+    else:
+        m['comp_gap_mean_m'] = m['comp_gap_std_m'] = m['comp_gap_min_m'] = NAN
+
+    # Vision (AprilTag) pad estimate vs truth: horizontal drone->pad vector.
+    vis = s.get('vision')
+    err = None
+    if vis is not None and len(vis['t']):
+        if pad is not None and drone is not None:
+            tx = interp(pad, 'x', vis['t']) - interp(drone, 'x', vis['t'])
+            ty = interp(pad, 'y', vis['t']) - interp(drone, 'y', vis['t'])
+            err = np.hypot(vis['x'] - tx, vis['y'] - ty)
+        elif s.get('vision_gt') is not None and len(s['vision_gt']['t']):
+            gt = s['vision_gt']
+            err = np.hypot(vis['x'] - interp(gt, 'x', vis['t']), vis['y'] - interp(gt, 'y', vis['t']))
+    if err is not None and np.any(~np.isnan(err)):
+        err = err[~np.isnan(err)]
+        m['vision_xy_err_mean_m'] = float(np.mean(err))
+        m['vision_xy_err_rms_m'] = float(np.sqrt(np.mean(err ** 2)))
+        m['vision_xy_err_max_m'] = float(np.max(err))
+    else:
+        m['vision_xy_err_mean_m'] = m['vision_xy_err_rms_m'] = m['vision_xy_err_max_m'] = NAN
+    m['vision_rate_hz'] = float(len(vis['t']) / (vis['t'][-1] - vis['t'][0])) \
+        if vis is not None and len(vis['t']) > 1 else NAN
+
+    # Sonar vs truth: only airborne, in range, not saturated; linear calibration fit.
+    son = s.get('sonar')
+    sm = sonar_samples(s)
+    m['sonar_rate_hz'] = float(len(son['t']) / (son['t'][-1] - son['t'][0])) if son is not None and len(son['t']) > 1 else NAN
+    m['sonar_valid_fraction'] = sm['valid_fraction'] if sm else NAN
+    m['sonar_saturated_fraction'] = sm['saturated_fraction'] if sm else NAN
+    m['sonar_max_reading_m'] = sm['max_reading'] if sm else NAN
+    m['sonar_compared_samples'] = float(len(sm['sonar'])) if sm and 'sonar' in sm else 0.0
+    m['sonar_scale'], m['sonar_offset_m'], m['sonar_noise_std_m'] = sonar_fit(sm)
+    m.update(sonar_timing(s))
+    return m

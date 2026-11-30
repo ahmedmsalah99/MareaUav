@@ -100,17 +100,17 @@ public:
     // -------- Subscriptions --------
     // Battery: was LCM "battery" (bridge-translated from PX4). Now direct from PX4.
     battery_sub_ = create_subscription<px4_msgs::msg::BatteryStatus>(
-      "/fmu/out/battery_status", px4_qos,
+      "fmu/out/battery_status", px4_qos,
       std::bind(&SafetyHandlerNode::onBattery, this, std::placeholders::_1));
 
     // GPS: was LCM "gps_status" (bridge-translated from PX4). Now direct from PX4.
     gps_sub_ = create_subscription<px4_msgs::msg::SensorGps>(
-      "/fmu/out/vehicle_gps_position", px4_qos,
+      "fmu/out/vehicle_gps_position", px4_qos,
       std::bind(&SafetyHandlerNode::onGps, this, std::placeholders::_1));
 
     // Camera info: was LCM "camera_info" (bridge-stamped). Now direct from the camera info topic.
     camera_info_sub_ = create_subscription<sensor_msgs::msg::CameraInfo>(
-      "/apriltag/image/camera_info", 1,
+      "apriltag/image/camera_info", 1,
       std::bind(&SafetyHandlerNode::onCameraInfo, this, std::placeholders::_1));
 
     // Drone pose: was LCM "vision_position_estimate".

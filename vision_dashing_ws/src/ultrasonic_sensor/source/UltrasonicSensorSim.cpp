@@ -4,7 +4,7 @@
 
 UltrasonicSensor::UltrasonicSensor() : Node("ultrasonic_sensor", rclcpp::NodeOptions().use_intra_process_comms(true))
 {
-	// _ultrasonic_sensor_sub = this->create_subscription<sensor_msgs::msg::Range>("/ultrasonic/sonar", 1, std::bind(&UltrasonicSensor::setSensorData, this, std::placeholders::_1));
+	// _ultrasonic_sensor_sub = this->create_subscription<sensor_msgs::msg::Range>("ultrasonic/sonar", 1, std::bind(&UltrasonicSensor::setSensorData, this, std::placeholders::_1));
 }
 
 void UltrasonicSensor::setParameters(int trigger, int echo, int timeout)
@@ -39,9 +39,13 @@ double UltrasonicSensor::getDistance()
 }
 
 
+// Like the real driver: no echo in range (the sim ray reports its max range then)
+// or no data yet is invalid, instead of always valid.
 bool UltrasonicSensor::GetValidity() const {
 
-	return true;
+	return _sensorData.max_range > 0.0 &&
+	       _sensorData.range >= _sensorData.min_range &&
+	       _sensorData.range <  _sensorData.max_range - 1e-3;
 }
 
 

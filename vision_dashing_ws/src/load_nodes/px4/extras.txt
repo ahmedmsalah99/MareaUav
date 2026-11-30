@@ -1,0 +1,16 @@
+# PX4 SD-card extras: copy this file to the flight controller's SD card as
+#   /fs/microsd/etc/extras.txt        (on the card: etc/extras.txt)
+# PX4 runs it at the end of every boot, so the namespace below is permanent.
+#
+# Restarts the uXRCE-DDS client with the 'splash' namespace, so every PX4 topic
+# is /splash/fmu/... (avoids clashes with other drones in the lab).
+#
+# EDIT BEFORE USE: the serial port and baud must match what the Pi's agent uses.
+#   - port: run `uxrce_dds_client status` in the MAVLink console with the
+#     current setup and copy the device it shows (e.g. /dev/ttyS3 for TELEM2 on
+#     many boards).
+#   - baud: 3000000, as in ros2_mocap.launch.py (agent_baud).
+# Keep UXRCE_DDS_CFG set to that port: PX4 starts the client first, this file
+# then restarts it with the namespace.
+uxrce_dds_client stop
+uxrce_dds_client start -t serial -d /dev/ttyS3 -b 3000000 -n splash

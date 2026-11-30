@@ -4,18 +4,18 @@
 # parses only one character of the ID).
 # Motive must stream with Up Axis = Z: mocap_px4_bridge's axis conversion assumes it.
 #
-mocap_node:
+/**/mocap_node:
     ros__parameters:
         rigid_bodies:
             2:                                # drone (the lab's x500_2 body). Check the Streaming ID in Motive.
-                pose: "/drone/pose"           # -> mocap_px4_bridge (mocap_topic) -> PX4 external vision
+                pose: "/splash/drone/pose"           # -> mocap_px4_bridge (mocap_topic) -> PX4 external vision
                 pose2d: ""
                 odom: ""
                 tf: ""
                 child_frame_id: "drone/base_link"
                 parent_frame_id: "world"
             3:                                # landing pad. PLACEHOLDER ID: set it to the pad's Streaming ID in Motive.
-                pose: "/pad/pose"             # -> mocap_pad_bridge (pad_pose_topic) -> pad sea-state topics
+                pose: "/splash/pad/pose"           # -> mocap_pad_bridge (pad_pose_topic) -> pad sea-state topics
                 pose2d: ""
                 odom: ""
                 tf: ""

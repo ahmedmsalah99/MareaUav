@@ -78,11 +78,9 @@ Parameters::Parameters() {
     abortAltitude = 6.0;
     abortArrivedTol = 0.3;
     geofenceEnable = false;
-    geofenceXMin = -1e9;
-    geofenceXMax =  1e9;
-    geofenceYMin = -1e9;
-    geofenceYMax =  1e9;
-    altMaxWorld  =  1e9;
+    landingGearBelowCenter = 0.0;
+    geofenceMargin = 0.0;
+    geofenceCeiling = 1e9;
     inspecCircleRadiusGrowth = 0.5;
     altMaxAbovePadMargin = 0.1;
     xyDirectOvershootGain = 0.5;
@@ -329,20 +327,6 @@ bool Parameters::setKey(const std::string& param, double value) {
             else if( !param.compare("GEOFENCE_ENABLE") )
                 geofenceEnable = value;
 
-            else if( !param.compare("GEOFENCE_X_MIN_M") )
-                geofenceXMin = value;
-
-            else if( !param.compare("GEOFENCE_X_MAX_M") )
-                geofenceXMax = value;
-
-            else if( !param.compare("GEOFENCE_Y_MIN_M") )
-                geofenceYMin = value;
-
-            else if( !param.compare("GEOFENCE_Y_MAX_M") )
-                geofenceYMax = value;
-
-            else if( !param.compare("ALT_MAX_WORLD_M") )
-                altMaxWorld = value;
 
             else if( !param.compare("HOLD_TO_COMP_TIMEOUT_S") )
                 holdToCompTimeout = value;
@@ -385,6 +369,9 @@ bool Parameters::setKey(const std::string& param, double value) {
 
             else if( !param.compare("CAMERA_TO_DRONE_CENTER_Z_M") )
                 cameraToDroneCenterZ = value;
+
+            else if( !param.compare("LANDING_GEAR_BELOW_CENTER_M") )
+                landingGearBelowCenter = value;
 
             else if( !param.compare("SONAR_TO_DRONE_CENTER_Z_M") )
                 sonarToDroneCenterZ = value;
@@ -485,6 +472,7 @@ const std::set<std::string>& Parameters::perModeKeys() {
         "PAD_EST_YAW_OFFSET_RAD",
         "CAMERA_TO_DRONE_CENTER_Z_M",
         "SONAR_TO_DRONE_CENTER_Z_M",
+        "LANDING_GEAR_BELOW_CENTER_M",
         "SENSOR_SWITCH_HEIGHT_M",
         "SEA_CALM_ROLL_MAX_RAD",
         "SEA_CALM_PITCH_MAX_RAD",
@@ -512,11 +500,6 @@ const std::set<std::string>& Parameters::perModeKeys() {
         "HOLD_TO_COMP_TIMEOUT_S",
         "ABORT_ALTITUDE_M",
         "GEOFENCE_ENABLE",
-        "GEOFENCE_X_MIN_M",
-        "GEOFENCE_X_MAX_M",
-        "GEOFENCE_Y_MIN_M",
-        "GEOFENCE_Y_MAX_M",
-        "ALT_MAX_WORLD_M",
         "INSPEC_ENABLE",
         "INSPEC_CIRCLE_RADIUS_M",
         "INSPEC_CIRCLE_SPEED_MPS",
@@ -623,6 +606,51 @@ void Parameters::loadLanding(const std::string& dir, const std::string& mode) {
         throw std::runtime_error(msg);
     }
     for (const auto& kv : values) setKey(kv.first, kv.second);
+
+    // The near-pad heights are configured as landing-gear clearances above the pad;
+    // the code compares centre-to-pad heights, so add the gear length once here.
+    compHeightBase   += landingGearBelowCenter;
+    compHeightCap    += landingGearBelowCenter;
+    compBackoffBelow += landingGearBelowCenter;
+    compResumeAbove  += landingGearBelowCenter;
+    goHeightBase     += landingGearBelowCenter;
+    goHeightCap      += landingGearBelowCenter;
+
+    if (geofenceEnable) loadGeofenceBoundaries();
+}
+
+// ROS 2 parameter-file entry for a node, keyed "<node>" or with a namespace
+// pattern such as "/**/<node>" (all our files use "/**/" so they match any namespace).
+static YAML::Node rosParamsFor(const YAML::Node& root, const std::string& node) {
+    for (const auto& kv : root) {
+        const std::string key = kv.first.as<std::string>();
+        if (key == node || (key.size() > node.size() &&
+                            key.compare(key.size() - node.size() - 1, std::string::npos, "/" + node) == 0))
+            return kv.second["ros__parameters"];
+    }
+    throw std::runtime_error("no '" + node + "' entry");
+}
+
+void Parameters::loadGeofenceBoundaries() {
+    // The lab boundary lives in mocap_boundaries_check's config (that node flags
+    // breaches and sends LAND); we only keep setpoints setpoint_margin_m inside it.
+    const std::string path = ament_index_cpp::get_package_share_directory("mocap_boundaries_check") +
+                             "/config/mocap_boundaries.yaml";
+    std::cout << "geofence boundaries " << path << std::endl;
+    try {
+        const YAML::Node p = rosParamsFor(YAML::LoadFile(path), "mocap_boundaries_check_handler");
+        const auto flat = p["vertices_xy"].as<std::vector<double>>();
+        if (flat.size() < 6 || flat.size() % 2 != 0)
+            throw std::runtime_error("vertices_xy must hold at least 3 (x, y) pairs");
+        std::vector<PolygonFence::Point> vertices;
+        for (size_t i = 0; i < flat.size(); i += 2) vertices.push_back({flat[i], flat[i + 1]});
+        const double zMax = p["z_max_m"].as<double>();
+        geofenceMargin = p["setpoint_margin_m"].as<double>();
+        geofence.set(vertices, geofenceMargin);
+        geofenceCeiling = zMax - geofenceMargin;
+    } catch (const std::exception& e) {
+        throw std::runtime_error("geofence boundaries (" + path + "): " + e.what());
+    }
 }
 
 const std::vector<std::string>& Parameters::allKeys() {
@@ -690,11 +718,6 @@ const std::vector<std::string>& Parameters::allKeys() {
         "GO_ROLL_RATE_MAX_RADPS",
         "GO_PITCH_RATE_MAX_RADPS",
         "GEOFENCE_ENABLE",
-        "GEOFENCE_X_MIN_M",
-        "GEOFENCE_X_MAX_M",
-        "GEOFENCE_Y_MIN_M",
-        "GEOFENCE_Y_MAX_M",
-        "ALT_MAX_WORLD_M",
         "HOLD_TO_COMP_TIMEOUT_S",
         "ABORT_ALTITUDE_M",
         "ABORT_ARRIVED_TOL_M",
@@ -710,6 +733,7 @@ const std::vector<std::string>& Parameters::allKeys() {
         "PAD_EST_YAW_OFFSET_RAD",
         "CAMERA_TO_DRONE_CENTER_Z_M",
         "SONAR_TO_DRONE_CENTER_Z_M",
+        "LANDING_GEAR_BELOW_CENTER_M",
         "TOUCH_ACCEL_MATCH_TOL_MPS2",
         "TOUCH_XY_SPEED_MAX_MPS",
         "TOUCH_CONTACT_HOLD_S",

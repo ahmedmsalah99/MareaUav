@@ -446,7 +446,17 @@ void Lander::updateSignals() {
 
   // dz is negative-down (downDist = -dz), so a positive offset is SUBTRACTED
   // here to push the reported distance up in both branches.
-  if( switchSensor )
+  // Below the switch height the sonar is used only while it is valid and fresh
+  // (AutomaticNode clears UltrasonicDataUpdated when it goes stale); otherwise the
+  // camera height is the fallback rather than a frozen or out-of-range sonar value.
+  const bool sonarOk = _UltraInfo.IsValid && _UltraInfo.UltrasonicDataUpdated;
+  if (!switchSensor && !sonarOk) {
+    static int fallbackLog = 0;
+    if ((fallbackLog++ % 50) == 0)
+      std::cout << "[SENSOR] sonar invalid/stale below " << param.sensorSwitchHeight
+                << " m: using the camera height" << std::endl;
+  }
+  if( switchSensor || !sonarOk )
 		dz = _VisionPose.getZ() - camOffset;
 	else
 		dz = -(_UltraInfo.getZ() + sonarOffset);
@@ -1866,12 +1876,11 @@ void Lander::abortReturn() {
       std::cout << "[ABORT] no take-off point recorded: landing below the abort point" << std::endl;
     }
     // The take-off point may lie outside the geofence (e.g. a drone spawned
-    // outside the mocap box): aim at the nearest point inside it instead, or
+    // outside the lab boundary): aim at the nearest point inside it instead, or
     // the fence would hold the drone short of a target it can never reach.
     if (param.geofenceEnable) {
-      const double x = common::clamp(_takeoffX, param.geofenceXMin, param.geofenceXMax);
-      const double y = common::clamp(_takeoffY, param.geofenceYMin, param.geofenceYMax);
-      if (x != _takeoffX || y != _takeoffY)
+      double x = _takeoffX, y = _takeoffY;
+      if (param.geofence.clamp(x, y))
         std::cout << "[ABORT] take-off point (" << _takeoffX << ", " << _takeoffY
                   << ") is outside the geofence: landing at (" << x << ", " << y << ") instead" << std::endl;
       _takeoffX = x;
