@@ -1,7 +1,8 @@
 import os
 
 from launch import LaunchDescription
-from launch.actions import GroupAction
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.actions import GroupAction, IncludeLaunchDescription
 from launch.actions import (DeclareLaunchArgument, ExecuteProcess,
                             SetEnvironmentVariable)
 from launch.conditions import IfCondition
@@ -199,5 +200,6 @@ def generate_launch_description():
         mocap_pad_bridge_node,
         gps_sync_node,
         boundaries_node,
+        IncludeLaunchDescription(PythonLaunchDescriptionSource(   # bag recording (record:=false to skip)
+            os.path.join(get_package_share_directory('load_nodes'), 'launch', 'recording.launch.py'))),
     ])])
-

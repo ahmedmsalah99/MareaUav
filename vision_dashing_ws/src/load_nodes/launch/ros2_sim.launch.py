@@ -143,5 +143,7 @@ def generate_launch_description():
         exec_node,
         autom_node,
         spa_node,
-        heave_node
+        heave_node,
+        IncludeLaunchDescription(PythonLaunchDescriptionSource(   # bag recording (record:=false to skip)
+            os.path.join(get_package_share_directory('load_nodes'), 'launch', 'recording.launch.py'))),
     ])])
