@@ -42,7 +42,7 @@ _COMMON = [
     # Pad estimate (vision) and pad truth where available
     'platform_center', 'platform_center_gt', 'rescue', 'platRob', 'nav_pose', 'Landing_Site/pose',
     # Sonar
-    'ultrasonic/sonar', 'UltrasonicSensor/platform',
+    'ultrasonic/sonar', 'UltrasonicSensor/platform', 'UltrasonicSensor/raw',
     # Sea state
     'heave/position', 'heave/velocity', 'heave/prediction_position', 'heave/prediction_velocity',
     'heave/prediction_position_comp', 'heave/prediction_velocity_comp',

@@ -650,7 +650,10 @@ private:
       autom_.setVisionRescue(vision_rescue_);
     }
 
-    if ((now - last_ultrasonic_time_).seconds() > kStale) {
+    // Sonar goes stale much faster than the camera: it runs at 20 Hz and is the
+    // height source near the pad, so a frozen sonar must hand over to the camera quickly.
+    constexpr double kSonarStale = 0.3;   // seconds
+    if ((now - last_ultrasonic_time_).seconds() > kSonarStale) {
       ultrasonic_pos_.UltrasonicDataUpdated = false;
       autom_.setUltrasonicInfo(ultrasonic_pos_);
     }

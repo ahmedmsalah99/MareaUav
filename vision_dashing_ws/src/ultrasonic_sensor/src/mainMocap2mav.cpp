@@ -1,96 +1,138 @@
-#include <iostream>
-#include "UltrasonicSensor.h"
-#include <queue>
+// Ultrasonic height node (HC-SR04 on the real drone, the Gazebo ray sensor in sim).
+//
+// Publishes:
+//   UltrasonicSensor/platform (ultrasonic_sensor/UltrasonicMsg): filtered height,
+//       vertical speed and is_valid, used by the guidance.
+//   UltrasonicSensor/raw (sensor_msgs/Range): every raw measurement, for bench
+//       tests and analysis (range = NaN when there was no usable echo).
+//
+// Robustness (bench-tested behaviour of the HC-SR04):
+//   * every GPIO wait in the driver is bounded, so the loop never freezes;
+//   * readings outside [min, max] range or without an echo are invalid and are
+//     NOT fed to the filter;
+//   * a median of the last 3 valid readings rejects single spikes (e.g. a stray
+//     echo or the process being pre-empted mid-measurement);
+//   * the filtered height stays valid through short dropouts (kHoldValidS), then
+//     is_valid goes false and the guidance falls back to the camera height;
+//   * 20 Hz: the HC-SR04 needs ~50-60 ms between pings so a late echo from the
+//     previous ping isn't measured as a short distance.
+
+#include <array>
+#include <algorithm>
 #include <cmath>
+#include <iostream>
+#include <queue>
+
 #include "rclcpp/rclcpp.hpp"
-#include "ultrasonic_sensor/msg/ultrasonic_msg.hpp"
 #include "sensor_msgs/msg/range.hpp"
+#include "ultrasonic_sensor/msg/ultrasonic_msg.hpp"
+
 #include "MedianFilter.h"
-#include <sys/time.h>
+#include "UltrasonicSensor.h"
 
-#define trigger 23  // GPIO pin: ultrasonic trigger
-#define echo    22  // GPIO pin: ultrasonic echo
-#define timeout 150 // echo timeout in milliseconds
+#define trigger 23  // GPIO pin (BCM): ultrasonic trigger
+#define echo    22  // GPIO pin (BCM): ultrasonic echo
+#define timeout 150 // unused by the real driver now (its waits are bounded internally)
 
-bool init = true;
+static constexpr double kRateHz      = 20.0;
+static constexpr double kHoldValidS  = 0.25;   // keep is_valid through dropouts shorter than this
+static constexpr double kMinRangeM   = 0.03;   // published in the raw Range message
+static constexpr double kMaxRangeM   = 4.0;
 
-typedef std::queue<double> queue_t;
-queue_t stack_z;
-
-double integral_z      = 0;
-double previous_distance = 0;
-int    window          = 6;
-
-struct timeval start;
-struct timeval end;
-double dt;
-int RATE = 30;
-
-double Pred_P_k_1 = 0.003; // initial Kalman covariance estimate
-double Xk;
-double Pk;
-double Q = 0.5e-3;   // process noise covariance
-double R = 2.92e-3;  // measurement noise covariance
+// 1-D Kalman filter (random walk), unchanged tuning.
+static constexpr double Q = 0.5e-3;   // process noise covariance
+static constexpr double R = 2.92e-3;  // measurement noise covariance
 
 int main(int argc, char **argv)
 {
   rclcpp::init(argc, argv);
   auto node = rclcpp::Node::make_shared("Basic_kalman_filter_for_ultra_Sensor");
 
-  auto Sonar1 = std::make_shared<UltrasonicSensor>();
-  Sonar1->setParameters(trigger, echo, timeout);
+  auto sonar = std::make_shared<UltrasonicSensor>();
+  sonar->setParameters(trigger, echo, timeout);
 
   auto best_effort_qos = rclcpp::QoS(rclcpp::KeepLast(1)).best_effort();
   auto reliable_qos    = rclcpp::QoS(rclcpp::KeepLast(1)).reliable();
 
-  auto ultrasonic_sensor_sub = node->create_subscription<sensor_msgs::msg::Range>(
+  // Sim only: the Gazebo ray sensor (relayed to Range); unused by the real driver.
+  auto sim_sub = node->create_subscription<sensor_msgs::msg::Range>(
     "ultrasonic/sonar", best_effort_qos,
-    std::bind(&UltrasonicSensor::setSensorData, Sonar1, std::placeholders::_1));
+    std::bind(&UltrasonicSensor::setSensorData, sonar, std::placeholders::_1));
 
-  // Replaces: handler.publish("UltrasonicSensor/platform", &temp_plat_filtr)
-  auto ultrasonic_pub = node->create_publisher<ultrasonic_sensor::msg::UltrasonicMsg>(
-    "UltrasonicSensor/platform", reliable_qos);
+  auto pub     = node->create_publisher<ultrasonic_sensor::msg::UltrasonicMsg>("UltrasonicSensor/platform", reliable_qos);
+  auto raw_pub = node->create_publisher<sensor_msgs::msg::Range>("UltrasonicSensor/raw", best_effort_qos);
 
-  rclcpp::WallRate loop_rate(30);
+  rclcpp::WallRate loop_rate(kRateHz);
+  auto clock = node->get_clock();
 
-  auto state       = std::make_shared<ultrasonic_sensor::msg::UltrasonicMsg>();
-  auto state_filtr = std::make_shared<ultrasonic_sensor::msg::UltrasonicMsg>();
+  bool   have_estimate = false;
+  double xk = 0.0, pk = 0.003;          // Kalman state and covariance
+  std::array<double, 3> last3 {};       // last valid raw readings (median of 3)
+  int    n_valid = 0;
+  rclcpp::Time last_valid_time(0, 0, clock->get_clock_type());
 
-  state->z_position = Sonar1->getDistance();
-
-  double Pred_Xk_1 = state->z_position;
-
-  MedianFilter<double, 5> f;
-
-  dt = 1.0 / RATE;
+  // Vertical speed: smoothed difference of the filtered height over valid updates.
+  std::queue<double> vz_queue;
+  bool   vz_init = true;
+  double vz_integral = 0.0, prev_height = 0.0;
+  MedianFilter<double, 5> vz_median;
 
   while (rclcpp::ok())
   {
-    gettimeofday(&start, NULL);
+    rclcpp::spin_some(node);   // sim: fresh Range data before reading it
 
-    KF(Pred_Xk_1, Pred_P_k_1, state->z_position, &Xk, &Pk, Q, R);
+    // 1. Measure.
+    const double d     = sonar->getDistance();
+    const bool   valid = sonar->GetValidity() && std::isfinite(d);
+    const rclcpp::Time now = clock->now();
 
-    Pred_P_k_1 = Pk;
-    Pred_Xk_1  = Xk;
+    sensor_msgs::msg::Range raw;
+    raw.header.stamp    = now;
+    raw.header.frame_id = "sonar_link";
+    raw.radiation_type  = sensor_msgs::msg::Range::ULTRASOUND;
+    raw.field_of_view   = 0.26;   // HC-SR04 ~15 deg half-angle
+    raw.min_range       = kMinRangeM;
+    raw.max_range       = kMaxRangeM;
+    raw.range           = valid ? d : NAN;
+    raw_pub->publish(raw);
 
-    state->z_position        = Sonar1->getDistance();
-    state_filtr->z_position  = Xk;
-    state_filtr->is_valid    = Sonar1->GetValidity();  // replaces temp_plat_filtr.isValid
-	
-    f.addSample(EstimatedVelocity(
-      &state_filtr->z_position, &previous_distance,
-      &stack_z, &init, dt, &integral_z, window));
+    // 2. Filter valid readings only.
+    if (valid) {
+      last3[n_valid % 3] = d;
+      ++n_valid;
+      double z = d;
+      if (n_valid >= 3) {
+        std::array<double, 3> s = last3;
+        std::sort(s.begin(), s.end());
+        z = s[1];
+      }
+      const double dt = have_estimate ? (now - last_valid_time).seconds() : 1.0 / kRateHz;
+      if (!have_estimate) {
+        xk = z; have_estimate = true;
+      } else {
+        double xk_new, pk_new;
+        KF(xk, pk, z, &xk_new, &pk_new, Q, R);
+        xk = xk_new; pk = pk_new;
+      }
+      double h = xk;
+      vz_median.addSample(EstimatedVelocity(&h, &prev_height, &vz_queue, &vz_init,
+                                            std::max(dt, 1e-3), &vz_integral, 6));
+      last_valid_time = now;
+    }
 
-    state_filtr->z_velocity = f.isReady() ? f.getMedian() : 0.0;
-	// state_filtr->is_valid = true;
-    // Replaces: handler.publish("UltrasonicSensor/platform", &temp_plat_filtr)
-    ultrasonic_pub->publish(*state_filtr);
+    // 3. Publish: last estimate, valid only if a good reading arrived recently.
+    ultrasonic_sensor::msg::UltrasonicMsg out;
+    out.z_position = xk;
+    out.z_velocity = vz_median.isReady() ? vz_median.getMedian() : 0.0;
+    out.is_valid   = have_estimate && (now - last_valid_time).seconds() <= kHoldValidS;
+    pub->publish(out);
 
-    rclcpp::spin_some(node);
+    if (!out.is_valid && have_estimate)
+      RCLCPP_WARN_THROTTLE(node->get_logger(), *clock, 2000, "ultrasonic: no valid echo for %.2f s",
+                           (now - last_valid_time).seconds());
+
     loop_rate.sleep();
-
-    gettimeofday(&end, NULL);
-    dt = ((end.tv_sec  - start.tv_sec)  * 1000000.0
-        + (end.tv_usec - start.tv_usec)) * 1.0e-6;
   }
+  rclcpp::shutdown();
+  return 0;
 }
