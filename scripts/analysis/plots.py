@@ -11,7 +11,7 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
-from metrics import state_segments  # noqa: E402
+from metrics import detect_touchdown, sonar_fit, sonar_samples, state_segments  # noqa: E402
 from series import interp  # noqa: E402
 
 plt.rcParams.update({
@@ -77,6 +77,11 @@ def height_states(s, out_dir):
         _shade_states(a2, s, t0)
         a2.plot(d['t'] - t0, gap, lw=1.1, color='C3')
         a2.set_ylabel('drone - pad [m]')
+    t_touch, method = detect_touchdown(s)
+    if not np.isnan(t_touch):
+        for ax in (a1, a2):
+            ax.axvline(t_touch - t0, color='k', ls='--', lw=0.8)
+        a2.annotate(' touchdown', (t_touch - t0, a2.get_ylim()[0]), fontsize=7, ha='left', va='bottom')
     a2.set_xlabel('time [s]')
     return _save(fig, out_dir, 'height_states')
 
@@ -109,14 +114,76 @@ def sonar_vs_truth(s, out_dir):
     if son is None or len(son['t']) == 0:
         return None
     t0 = _t0(s)
+    sm = sonar_samples(s)
+    valid = son['valid'] > 0.5
+    sat = valid & (son['z'] >= sm['max_reading'] - 0.01) if sm and sm['saturated_fraction'] > 0 else np.zeros_like(valid)
     fig, ax = plt.subplots(figsize=(W, 2.4))
-    ok = son['valid'] > 0.5
-    ax.plot(son['t'][ok] - t0, son['z'][ok], '.', ms=2, label='Sonar (valid)')
-    ax.plot(son['t'][~ok] - t0, son['z'][~ok], 'x', ms=3, color='C3', label='Sonar (invalid)')
     if p is not None and d is not None:
         ax.plot(d['t'] - t0, d['z'] - interp(p, 'z', d['t']), lw=1, color='k', label='Truth (drone - pad)')
-    ax.set_ylabel('height [m]'); ax.set_xlabel('time [s]'); ax.legend(ncol=3)
+    ax.plot(son['t'][valid & ~sat] - t0, son['z'][valid & ~sat], '.', ms=2, label='Sonar')
+    if np.any(sat):
+        ax.plot(son['t'][sat] - t0, son['z'][sat], '.', ms=2, color='C1', label='Sonar (saturated)')
+    if np.any(~valid):
+        ax.plot(son['t'][~valid] - t0, son['z'][~valid], 'x', ms=3, color='C3', label='Sonar (invalid)')
+    ax.set_ylabel('height [m]'); ax.set_xlabel('time [s]'); ax.legend(ncol=4, loc='upper left')
     return _save(fig, out_dir, 'sonar_vs_truth')
+
+
+def sonar_calibration(s, out_dir):
+    """Sonar vs truth (airborne, in range, not saturated): scatter with linear fit, residual histogram."""
+    sm = sonar_samples(s)
+    if sm is None or 'sonar' not in sm or len(sm['sonar']) < 10:
+        return None
+    scale, offset, noise = sonar_fit(sm)
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(W, 2.8), gridspec_kw={'width_ratios': [1.2, 1]})
+    a1.plot(sm['truth'], sm['sonar'], '.', ms=2, alpha=0.5, label='samples')
+    lo, hi = float(np.min(sm['truth'])), float(np.max(sm['truth']))
+    xs = np.array([lo, hi])
+    a1.plot(xs, xs, 'k--', lw=1, label='ideal')
+    a1.plot(xs, scale * xs + offset, 'C3', lw=1.2, label=f'fit: {scale:.3f} h {offset:+.3f}')
+    a1.set_xlabel('truth height [m]'); a1.set_ylabel('sonar [m]'); a1.legend(loc='upper left')
+    resid = sm['sonar'] - (scale * sm['truth'] + offset)
+    a2.hist(resid * 100, bins=40, color='C0')
+    a2.set_xlabel('residual [cm]'); a2.set_ylabel('samples')
+    a2.set_title(f'std {noise * 100:.1f} cm, n = {len(resid)}', fontsize=8)
+    return _save(fig, out_dir, 'sonar_calibration')
+
+
+def touchdown_points(ax, points, pad_half_size=None):
+    """Pad-centred touchdown plot. points: {label: (dx_array, dy_array)} in metres."""
+    for r in (0.05, 0.10, 0.20):
+        ax.add_patch(plt.Circle((0, 0), r * 100, fill=False, ls=':', lw=0.8, color='0.5'))
+        ax.annotate(f'{int(r * 100)} cm', (r * 100 * 0.71, r * 100 * 0.71), fontsize=7, color='0.4')
+    if pad_half_size:
+        h = pad_half_size * 100
+        ax.add_patch(plt.Rectangle((-h, -h), 2 * h, 2 * h, fill=False, lw=1, color='k'))
+    ax.axhline(0, color='0.6', lw=0.6); ax.axvline(0, color='0.6', lw=0.6)
+    ax.plot(0, 0, '+', color='k', ms=10, mew=1.5, label='Pad centre')
+    lim = max(22.0, pad_half_size * 100 * 1.1) if pad_half_size else 22.0
+    for i, (label, (dx, dy)) in enumerate(points.items()):
+        dx, dy = np.asarray(dx, float) * 100, np.asarray(dy, float) * 100
+        ok = ~np.isnan(dx) & ~np.isnan(dy)
+        if not np.any(ok):
+            continue
+        ax.plot(dx[ok], dy[ok], 'o', ms=5, color=f'C{i}', alpha=0.8, label=f'{label} (n={ok.sum()})')
+        if ok.sum() > 1:
+            ax.plot(np.mean(dx[ok]), np.mean(dy[ok]), 'x', ms=8, mew=2, color=f'C{i}')
+        lim = max(lim, float(np.max(np.abs(np.r_[dx[ok], dy[ok]]))) * 1.15)
+    ax.set_xlim(-lim, lim); ax.set_ylim(-lim, lim); ax.set_aspect('equal')
+    ax.set_xlabel('x (east) offset [cm]'); ax.set_ylabel('y (north) offset [cm]')
+    ax.legend(loc='upper right', fontsize=7)
+
+
+def touchdown(s, out_dir, pad_half_size=None):
+    d, p = s.get('drone'), s.get('pad')
+    t, _ = detect_touchdown(s)
+    if d is None or p is None or np.isnan(t):
+        return None
+    dx = interp(d, 'x', t) - interp(p, 'x', t)
+    dy = interp(d, 'y', t) - interp(p, 'y', t)
+    fig, ax = plt.subplots(figsize=(W * 0.55, W * 0.55))
+    touchdown_points(ax, {'Touchdown': ([dx], [dy])}, pad_half_size)
+    return _save(fig, out_dir, 'touchdown')
 
 
 def heave(s, out_dir):
@@ -152,4 +219,4 @@ def go_nogo(s, out_dir):
     return _save(fig, out_dir, 'go_nogo')
 
 
-ALL = [height_states, vision_error, sonar_vs_truth, heave, go_nogo]
+ALL = [height_states, vision_error, sonar_vs_truth, sonar_calibration, heave, go_nogo]   # + trajectory_top, touchdown (extra args)

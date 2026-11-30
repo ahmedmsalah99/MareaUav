@@ -38,7 +38,7 @@ def load_polygon(path):
         return None
 
 
-def analyze(bag_path, out_dir=None, boundaries=DEFAULT_BOUNDARIES):
+def analyze(bag_path, out_dir=None, boundaries=DEFAULT_BOUNDARIES, pad_size=None):
     from bag_io import read_bag
     bag_path = os.path.normpath(os.path.expanduser(bag_path))
     out_dir = out_dir or bag_path + '_analysis'
@@ -49,7 +49,8 @@ def analyze(bag_path, out_dir=None, boundaries=DEFAULT_BOUNDARIES):
     m = {'run': os.path.basename(bag_path), 'truth': s.get('truth', 'none'), **m}
 
     polygon = load_polygon(boundaries) if s.get('truth') == 'mocap' else None
-    figs = [plots.trajectory_top(s, out_dir, polygon)] + [f(s, out_dir) for f in plots.ALL]
+    figs = [plots.trajectory_top(s, out_dir, polygon), plots.touchdown(s, out_dir, pad_size / 2 if pad_size else None)] + \
+        [f(s, out_dir) for f in plots.ALL]
 
     with open(os.path.join(out_dir, 'metrics.json'), 'w') as f:
         json.dump(m, f, indent=2)
@@ -63,8 +64,9 @@ def main():
     ap.add_argument('bag', help='bag folder')
     ap.add_argument('-o', '--out', help='output folder (default: <bag>_analysis)')
     ap.add_argument('--boundaries', default=DEFAULT_BOUNDARIES, help='mocap_boundaries.yaml (lab polygon)')
+    ap.add_argument('--pad-size', type=float, help='pad side length [m]: draws the pad outline in touchdown.pdf')
     a = ap.parse_args()
-    m, figs, out = analyze(a.bag, a.out, a.boundaries)
+    m, figs, out = analyze(a.bag, a.out, a.boundaries, a.pad_size)
     for k, v in m.items():
         print(f'{k:28s} {v}')
     print(f'\n{len(figs)} figures in {out}')

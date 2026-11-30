@@ -83,6 +83,7 @@ def main():
     ap.add_argument('paths', nargs='+', help='bag folders, or folders containing bags')
     ap.add_argument('-o', '--out', default='comparison', help='output folder')
     ap.add_argument('--redo', action='store_true', help='re-analyse bags even if metrics exist')
+    ap.add_argument('--pad-size', type=float, help='pad side length [m]: draws the pad outline in compare_touchdown.pdf')
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
 
@@ -127,7 +128,15 @@ def main():
         fig.savefig(os.path.join(a.out, f'compare_{key}.pdf'))
         plt.close(fig)
 
-    print(f'{len(runs)} runs in {len(groups)} groups -> {a.out}/ (all_runs.csv, summary_table.tex, compare_*.pdf)')
+    # Touchdown positions of all runs on one pad-centred plot, one colour per condition.
+    pts = {g: ([r.get('touch_dx_m', np.nan) for r in by[g]], [r.get('touch_dy_m', np.nan) for r in by[g]]) for g in groups}
+    if any(np.any(~np.isnan(np.asarray(dx, float))) for dx, _ in pts.values()):
+        fig, ax = plt.subplots(figsize=(plots.W * 0.6, plots.W * 0.6))
+        plots.touchdown_points(ax, pts, a.pad_size / 2 if a.pad_size else None)
+        fig.savefig(os.path.join(a.out, 'compare_touchdown.pdf'))
+        plt.close(fig)
+
+    print(f'{len(runs)} runs in {len(groups)} groups -> {a.out}/ (all_runs.csv, summary_table.tex, compare_*.pdf incl. compare_touchdown.pdf)')
 
 
 if __name__ == '__main__':
