@@ -83,9 +83,15 @@ SONAR_SAT_TOL_M = 0.01     # readings within this of the max reading count as sa
 
 
 def sonar_samples(s):
-    """Sonar vs truth over the samples that can be compared.
+    """Sonar (raw if recorded, else filtered) vs truth over the samples that can be compared.
     Returns dict(sonar, truth, t, saturated_fraction, valid_fraction) or None."""
-    son, drone, pad = s.get('sonar'), s.get('drone'), s.get('pad')
+    drone, pad = s.get('drone'), s.get('pad')
+    raw = s.get('sonar_raw')
+    if raw is not None and len(raw['t']) >= 2:
+        # the raw readings describe the sensor itself (the filtered one lags when moving)
+        son = {'t': raw['t'], 'z': np.nan_to_num(raw['range'], nan=0.0), 'valid': np.isfinite(raw['range']).astype(float)}
+    else:
+        son = s.get('sonar')
     if son is None or len(son['t']) < 2:
         return None
     valid = son['valid'] > 0.5
@@ -113,6 +119,43 @@ def sonar_fit(sm):
     scale, offset = np.polyfit(sm['truth'], sm['sonar'], 1)
     resid = sm['sonar'] - (scale * sm['truth'] + offset)
     return float(scale), float(offset), float(np.std(resid))
+
+
+def longest_true_run(t, flags):
+    """Longest time span of consecutive True flags [s]."""
+    best, start = 0.0, None
+    for ti, f in zip(t, flags):
+        if f and start is None:
+            start = ti
+        elif not f and start is not None:
+            best, start = max(best, ti - start), None
+    if start is not None:
+        best = max(best, t[-1] - start)
+    return float(best)
+
+
+def sonar_timing(s):
+    """Raw-sonar timing and reliability (freezes, delays, dropouts, measured range)."""
+    raw = s.get('sonar_raw')
+    keys = ['sonar_raw_rate_hz', 'sonar_gap_median_ms', 'sonar_gap_p99_ms', 'sonar_gap_max_ms',
+            'sonar_gaps_over_100ms', 'sonar_raw_valid_fraction', 'sonar_longest_no_echo_s',
+            'sonar_range_min_m', 'sonar_range_max_m']
+    if raw is None or len(raw['t']) < 2:
+        return {k: NAN for k in keys}
+    t, r = raw['t'], raw['range']
+    gaps = np.diff(t)
+    ok = np.isfinite(r)
+    return {
+        'sonar_raw_rate_hz': float(len(t) / (t[-1] - t[0])),
+        'sonar_gap_median_ms': float(np.median(gaps) * 1e3),
+        'sonar_gap_p99_ms': float(np.percentile(gaps, 99) * 1e3),
+        'sonar_gap_max_ms': float(np.max(gaps) * 1e3),
+        'sonar_gaps_over_100ms': float(np.sum(gaps > 0.1)),
+        'sonar_raw_valid_fraction': float(np.mean(ok)),
+        'sonar_longest_no_echo_s': longest_true_run(t, ~ok),
+        'sonar_range_min_m': float(np.min(r[ok])) if np.any(ok) else NAN,
+        'sonar_range_max_m': float(np.max(r[ok])) if np.any(ok) else NAN,
+    }
 
 
 def run_metrics(s):
@@ -193,4 +236,5 @@ def run_metrics(s):
     m['sonar_max_reading_m'] = sm['max_reading'] if sm else NAN
     m['sonar_compared_samples'] = float(len(sm['sonar'])) if sm and 'sonar' in sm else 0.0
     m['sonar_scale'], m['sonar_offset_m'], m['sonar_noise_std_m'] = sonar_fit(sm)
+    m.update(sonar_timing(s))
     return m

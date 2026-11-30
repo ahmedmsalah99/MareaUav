@@ -72,17 +72,17 @@ Ground truth: mocap rigid bodies in the lab and in mocap sim (converted like
 no pad truth topic: vision error uses `platform_center_gt` instead, and the
 touchdown/COMP/sonar-vs-truth metrics are NaN.
 
-## Ultrasonic bench test (no flight)
-Run only the sonar node on the Pi and record its raw and filtered output, one bag
-per condition (pad at different heights, too close, nothing below, tilted pad,
-props spinning...):
+## Ultrasonic without flying
+Nothing special to run: launch as usual (it records), don't arm, move the drone
+by hand (props off) over the pad or at known distances, stop, then run
+`analyze_run.py` on the bag. Besides the normal figures you get:
 
-```bash
-ros2 run ultrasonic_sensor ultrasonic_sensor_node_Mocap2mav --ros-args -r __ns:=/splash
-ros2 bag record -o ~/marea_bags/sonar_<condition> /splash/UltrasonicSensor/raw /splash/UltrasonicSensor/platform
-```
+* `sonar_timing.pdf`: every raw reading over time (no-echo marked) and the time
+  between readings (freezes / delays);
+* `sonar_calibration.pdf` / `sonar_vs_truth.pdf` (need mocap truth): the raw
+  readings against the true height, with offset, scale and noise;
+* metrics: `sonar_raw_rate_hz`, `sonar_gap_median/p99/max_ms`,
+  `sonar_gaps_over_100ms`, `sonar_raw_valid_fraction`, `sonar_longest_no_echo_s`,
+  `sonar_range_min/max_m`, plus the calibration values.
 
-On the PC: `python3 scripts/analysis/sonar_bench.py ~/marea_bags/sonar_*` writes
-`<bag>_sonar_bench/{sonar_bench.pdf, sonar_bench.json}`: rate, gaps between
-measurements (freezes/delays), valid fraction, longest invalid stretch, measured
-range, and raw vs filtered height over time.
+Landing metrics are simply NaN for such a run.
