@@ -16,7 +16,7 @@
 
 std::ofstream detectionLog;
 
-AprilTag2Node::AprilTag2Node() : Node("apriltag2", "apriltag", rclcpp::NodeOptions().use_intra_process_comms(true))
+AprilTag2Node::AprilTag2Node() : Node("apriltag2", rclcpp::NodeOptions().use_intra_process_comms(true))
 {
 	// using then the topic name to create a subscription
 	sub_img = this->create_subscription<sensor_msgs::msg::CompressedImage>("apriltag/image/compressed/compressed",
