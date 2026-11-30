@@ -17,7 +17,7 @@
 
 static Rescue_tag TAGS;
 
-AprilTag2RescueNode::AprilTag2RescueNode() : Node("apriltag2rescue", "apriltagrescue", rclcpp::NodeOptions().use_intra_process_comms(true))
+AprilTag2RescueNode::AprilTag2RescueNode() : Node("apriltag2rescue", rclcpp::NodeOptions().use_intra_process_comms(true))
 {
 
 	sub_img = this->create_subscription<sensor_msgs::msg::CompressedImage>("apriltag/image/compressed/compressed",
