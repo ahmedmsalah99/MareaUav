@@ -30,6 +30,7 @@ find_package(std_msgs REQUIRED)
 find_package(px4_msgs REQUIRED)
 find_package(ulisse_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
+find_package(mocap_boundaries_check REQUIRED)   # InputSetpoint (boundary breach flag)
 ###########
 ## Build ##
 ###########
@@ -55,7 +56,7 @@ ${CMAKE_CURRENT_SOURCE_DIR}/../common/include
 ## Declare a C++ executable
 add_executable(bridge_node src/bridge_node.cpp)
 
-ament_target_dependencies(bridge_node rclcpp std_msgs px4_msgs ulisse_msgs nav_msgs)
+ament_target_dependencies(bridge_node rclcpp std_msgs px4_msgs ulisse_msgs nav_msgs mocap_boundaries_check)
 
 
 ## Specify libraries to link a library or executable target against
