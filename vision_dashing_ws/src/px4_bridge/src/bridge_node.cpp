@@ -19,6 +19,17 @@
 //     flags tracking the last local_position_sp type.
 //   * Translates "actual_task" action enum to /drone_state (Float32) for the
 //     RPi-side fsm_raspicam package.
+//   * Safety LAND latch (all modes): while armed, a mocap boundary breach
+//     (/mocap_boundaries/input_setpoint out_of_mocap/safety_kill) or PX4 in Land
+//     (e.g. the RC mode switch at Land) stops the offboard heartbeat and setpoints
+//     and sends PX4 LAND (repeated every 0.5 s for a breach, once for an RC Land
+//     so the pilot can still switch away). Cleared when disarmed.
+//   * Offboard start (real drone only, M2M_MODE 1/2): the pilot arms; this node
+//     then requests offboard every 0.5 s while armed, /mission/ready is true, the
+//     RC "offboard allowed" switch (PX4 RC_MAP_AUX1) is on, guidance setpoints
+//     are fresh and no LAND is latched. Once PX4 is in offboard it stops asking
+//     for the rest of the flight: the switch and later mode changes are left to
+//     the pilot. RC_MAP_OFFB_SW must be 0 so PX4 doesn't enter offboard by itself.
 //
 // Moved out of the bridge:
 //   * The landingPlat/Payload plugins now subscribe to ROS 2 directly
@@ -43,6 +54,11 @@
 #include <px4_msgs/msg/vehicle_land_detected.hpp>
 #include <px4_msgs/msg/trajectory_setpoint.hpp>
 #include <px4_msgs/msg/offboard_control_mode.hpp>
+#include <px4_msgs/msg/vehicle_status.hpp>
+#include <px4_msgs/msg/vehicle_command.hpp>
+#include <px4_msgs/msg/manual_control_setpoint.hpp>
+#include <std_msgs/msg/bool.hpp>
+#include <mocap_boundaries_check/msg/input_setpoint.hpp>
 
 // Standard / ulisse
 #include <nav_msgs/msg/odometry.hpp>
@@ -53,6 +69,7 @@
 // Project utilities
 #include "common/conversions.h"   // globalToLocalCoords, yawFromQuaternion
 #include "common/common.h"        // common::actions::*
+#include "common/RunMode.h"       // M2M_MODE
 
 using namespace std::chrono_literals;
 using std::placeholders::_1;
@@ -109,6 +126,24 @@ public:
     actual_task_sub_ = create_subscription<ulisse_msgs::msg::ActualTask>(
       "actual_task", reliable_qos,
       std::bind(&BridgeNode::onActualTask, this, _1));
+
+    // -- Safety / offboard start --
+    hw_ = (common::runModeFromEnv() == common::RunMode::Mocap ||
+           common::runModeFromEnv() == common::RunMode::Hw);
+    vehicle_command_pub_ = create_publisher<px4_msgs::msg::VehicleCommand>(
+      "/fmu/in/vehicle_command", px4_qos);
+    vehicle_status_sub_ = create_subscription<px4_msgs::msg::VehicleStatus>(
+      "/fmu/out/vehicle_status", px4_qos,
+      std::bind(&BridgeNode::onVehicleStatus, this, _1));
+    boundary_sub_ = create_subscription<mocap_boundaries_check::msg::InputSetpoint>(
+      "/mocap_boundaries/input_setpoint", rclcpp::SensorDataQoS(),
+      std::bind(&BridgeNode::onBoundary, this, _1));
+    manual_control_sub_ = create_subscription<px4_msgs::msg::ManualControlSetpoint>(
+      "/fmu/out/manual_control_setpoint", px4_qos,
+      std::bind(&BridgeNode::onManualControl, this, _1));
+    mission_ready_sub_ = create_subscription<std_msgs::msg::Bool>(
+      "/mission/ready", reliable_qos,
+      std::bind(&BridgeNode::onMissionReady, this, _1));
 
     // ==================== Timers ====================
 
@@ -195,6 +230,8 @@ private:
 
   void onLocalPositionSp(const nav_msgs::msg::Odometry::SharedPtr msg)
   {
+    last_sp_time_ = now();
+    if (land_latched_) return;   // safety LAND: send PX4 nothing more
     px4_msgs::msg::TrajectorySetpoint setpoint;
     setpoint.timestamp = this->now().nanoseconds() / 1000;
 
@@ -310,6 +347,9 @@ private:
 
   void publishOffboardMode()
   {
+    updateSafety();
+    if (land_latched_) return;   // no heartbeat: PX4 must not stay in / re-enter offboard
+
     px4_msgs::msg::OffboardControlMode msg;
     msg.timestamp    = this->now().nanoseconds() / 1000;
     msg.position     = position_enabled_;
@@ -318,6 +358,104 @@ private:
     msg.attitude     = false;
     msg.body_rate    = false;
     offboard_control_mode_pub_->publish(msg);
+  }
+
+  // ===================== Safety LAND latch / offboard start =====================
+
+  void onVehicleStatus(const px4_msgs::msg::VehicleStatus::SharedPtr msg)
+  {
+    const bool armed = (msg->arming_state == px4_msgs::msg::VehicleStatus::ARMING_STATE_ARMED);
+    if (armed_ && !armed) {
+      // Disarmed: end of flight. Clear everything for the next one.
+      if (land_latched_) RCLCPP_INFO(get_logger(), "[SAFETY] disarmed: LAND latch cleared");
+      land_latched_ = false;
+      land_by_breach_ = false;
+      offboard_started_ = false;
+    }
+    armed_ = armed;
+    nav_state_ = msg->nav_state;
+    if (armed_ && nav_state_ == px4_msgs::msg::VehicleStatus::NAVIGATION_STATE_OFFBOARD && !offboard_started_) {
+      offboard_started_ = true;
+      RCLCPP_INFO(get_logger(), "[OFFBOARD] PX4 is in offboard: no more offboard requests this flight");
+    }
+  }
+
+  void onBoundary(const mocap_boundaries_check::msg::InputSetpoint::SharedPtr msg)
+  {
+    if (msg->out_of_mocap || msg->safety_kill) last_breach_time_ = now();
+  }
+
+  void onManualControl(const px4_msgs::msg::ManualControlSetpoint::SharedPtr msg)
+  {
+    rc_valid_ = msg->valid && msg->data_source == px4_msgs::msg::ManualControlSetpoint::SOURCE_RC;
+    offboard_allowed_ = rc_valid_ && std::isfinite(msg->aux1) && msg->aux1 > 0.5f;
+    last_rc_time_ = now();
+  }
+
+  void onMissionReady(const std_msgs::msg::Bool::SharedPtr msg)
+  {
+    mission_ready_ = msg->data;
+    last_ready_time_ = now();
+  }
+
+  bool fresh(const rclcpp::Time& t, double max_age_s)
+  {
+    return t.nanoseconds() != 0 && (now() - t).seconds() <= max_age_s;
+  }
+
+  // Runs every heartbeat tick (50 ms).
+  void updateSafety()
+  {
+    const bool breach = fresh(last_breach_time_, kBreachHoldS);
+    const bool px4_landing = (nav_state_ == px4_msgs::msg::VehicleStatus::NAVIGATION_STATE_AUTO_LAND);
+
+    if (armed_ && !land_latched_ && (breach || px4_landing)) {
+      land_latched_ = true;
+      land_by_breach_ = breach;
+      RCLCPP_WARN(get_logger(), "[SAFETY] LAND latched (%s): stopping offboard setpoints",
+                  breach ? "mocap boundary breach" : "PX4 in Land, e.g. RC mode switch");
+      sendCommand(px4_msgs::msg::VehicleCommand::VEHICLE_CMD_NAV_LAND, NAN, NAN);
+      last_land_cmd_time_ = now();
+    }
+    if (land_latched_ && breach) land_by_breach_ = true;   // a breach after an RC Land: keep forcing LAND
+
+    // Breach: keep forcing LAND until disarmed. RC Land: sent once above, so the
+    // pilot can still switch to Manual/Hold.
+    if (armed_ && land_latched_ && land_by_breach_ && (now() - last_land_cmd_time_).seconds() >= kCmdPeriodS) {
+      sendCommand(px4_msgs::msg::VehicleCommand::VEHICLE_CMD_NAV_LAND, NAN, NAN);
+      last_land_cmd_time_ = now();
+    }
+
+    // Offboard start: real drone only.
+    if (!hw_ || land_latched_ || offboard_started_ || !armed_) return;
+    const bool ready   = mission_ready_ && fresh(last_ready_time_, kReadyMaxAgeS);
+    const bool allowed = offboard_allowed_ && fresh(last_rc_time_, kRcMaxAgeS);
+    const bool sp_ok   = fresh(last_sp_time_, kSetpointMaxAgeS);
+    if (ready && allowed && sp_ok && (now() - last_offboard_cmd_time_).seconds() >= kCmdPeriodS) {
+      // DO_SET_MODE: param1 = 1 (custom mode), param2 = 6 (PX4 main mode OFFBOARD).
+      sendCommand(px4_msgs::msg::VehicleCommand::VEHICLE_CMD_DO_SET_MODE, 1.0f, 6.0f);
+      last_offboard_cmd_time_ = now();
+      RCLCPP_INFO_THROTTLE(get_logger(), *get_clock(), 2000, "[OFFBOARD] ready + allowed: requesting offboard");
+    }
+  }
+
+  void sendCommand(uint32_t command, float param1, float param2)
+  {
+    px4_msgs::msg::VehicleCommand cmd{};
+    cmd.timestamp = now().nanoseconds() / 1000;
+    cmd.command = command;
+    cmd.param1 = param1;
+    cmd.param2 = param2;
+    cmd.param4 = NAN;
+    cmd.param5 = NAN;
+    cmd.param6 = NAN;
+    cmd.param7 = NAN;
+    cmd.target_system = 1;
+    cmd.target_component = 1;
+    cmd.source_system = 1;
+    cmd.source_component = 1;
+    cmd.from_external = true;
+    vehicle_command_pub_->publish(cmd);
   }
 
   // ===================== State =====================
@@ -344,6 +482,28 @@ private:
   rclcpp::Time pos_sp_last_time_;
   double       prev_pos_sp_[3] {0.0, 0.0, 0.0};
 
+  // Safety LAND latch / offboard start.
+  static constexpr double kCmdPeriodS       = 0.5;  // re-send LAND / offboard request [s]
+  static constexpr double kBreachHoldS      = 0.5;  // a breach message counts for this long [s]
+  static constexpr double kReadyMaxAgeS     = 1.0;  // /mission/ready older than this = not ready [s]
+  static constexpr double kRcMaxAgeS        = 0.5;  // manual_control_setpoint older than this = no RC [s]
+  static constexpr double kSetpointMaxAgeS  = 0.5;  // guidance setpoints older than this = not streaming [s]
+  bool hw_ {false};                 // M2M_MODE 1 or 2: offboard start handled here
+  bool armed_ {false};
+  uint8_t nav_state_ {0};
+  bool land_latched_ {false};
+  bool land_by_breach_ {false};
+  bool offboard_started_ {false};
+  bool rc_valid_ {false};
+  bool offboard_allowed_ {false};
+  bool mission_ready_ {false};
+  rclcpp::Time last_breach_time_ {0, 0, RCL_ROS_TIME};
+  rclcpp::Time last_rc_time_ {0, 0, RCL_ROS_TIME};
+  rclcpp::Time last_ready_time_ {0, 0, RCL_ROS_TIME};
+  rclcpp::Time last_sp_time_ {0, 0, RCL_ROS_TIME};
+  rclcpp::Time last_land_cmd_time_ {0, 0, RCL_ROS_TIME};
+  rclcpp::Time last_offboard_cmd_time_ {0, 0, RCL_ROS_TIME};
+
   // Offboard mode flags reflect the type of the last accepted local_position_sp.
   bool position_enabled_ {true};
   bool velocity_enabled_ {false};
@@ -362,6 +522,11 @@ private:
   rclcpp::Subscription<px4_msgs::msg::VehicleLandDetected>::SharedPtr  land_detected_sub_;
   rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr             local_position_sp_sub_;
   rclcpp::Subscription<ulisse_msgs::msg::ActualTask>::SharedPtr        actual_task_sub_;
+  rclcpp::Subscription<px4_msgs::msg::VehicleStatus>::SharedPtr        vehicle_status_sub_;
+  rclcpp::Subscription<mocap_boundaries_check::msg::InputSetpoint>::SharedPtr boundary_sub_;
+  rclcpp::Subscription<px4_msgs::msg::ManualControlSetpoint>::SharedPtr manual_control_sub_;
+  rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr                 mission_ready_sub_;
+  rclcpp::Publisher<px4_msgs::msg::VehicleCommand>::SharedPtr          vehicle_command_pub_;
 
   // ---- Timers ----
   rclcpp::TimerBase::SharedPtr offboard_timer_;

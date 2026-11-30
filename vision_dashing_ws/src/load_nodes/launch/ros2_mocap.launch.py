@@ -116,8 +116,10 @@ def generate_launch_description():
 
     safety_node = Node(package='guidance_system', executable='safety_handler_node', output='screen')
 
+    # ready_pad_pose_topic: pad rigid body for the /mission/ready check (mission has a LAND task).
     exec_node = Node(package='guidance_system', executable='executioner_node', output='screen',
-                     parameters=[{'mission_list': 'list_mocap.txt'}])
+                     parameters=[{'mission_list': 'list_mocap.txt',
+                                  'ready_pad_pose_topic': '/pad/pose'}])
 
     autom_node = Node(package='guidance_system', executable='autom_node', output='screen',
                       # +90 deg: the camera is turned 90 deg from the nose (rescue/SEARCH heading only).
@@ -158,6 +160,22 @@ def generate_launch_description():
                     ('/x500_1/fmu/in/vehicle_command', '/fmu/in/vehicle_command')],
     )
 
+    # Lab boundary check (mocap_boundaries_check): on a breach (drone within 5 cm of a
+    # wall/ceiling, outside the lab polygon, or no position while armed) it sends PX4 LAND
+    # and flags out_of_mocap on /mocap_boundaries/input_setpoint, which px4_bridge also
+    # acts on. Boundaries in mocap_boundaries_check/config/mocap_boundaries.yaml.
+    # Written for namespaced PX4 topics (x500_1); remapped to ours.
+    boundaries_node = Node(
+        package='mocap_boundaries_check', executable='mocap_boundaries_check_main', output='screen',
+        arguments=['x500_1'],
+        parameters=[os.path.join(get_package_share_directory('mocap_boundaries_check'),
+                                 'config', 'mocap_boundaries.yaml')],
+        remappings=[('/x500_1/fmu/out/vehicle_odometry', '/fmu/out/vehicle_odometry'),
+                    ('/x500_1/fmu/out/vehicle_status', '/fmu/out/vehicle_status'),
+                    ('/x500_1/fmu/in/vehicle_command', '/fmu/in/vehicle_command'),
+                    ('/x500_1/input_setpoint', '/mocap_boundaries/input_setpoint')],
+    )
+
     return LaunchDescription(args + [
         SetEnvironmentVariable(name='M2M_MODE', value='1'),
         agent,
@@ -177,5 +195,6 @@ def generate_launch_description():
         mocap_px4_bridge_node,
         mocap_pad_bridge_node,
         gps_sync_node,
+        boundaries_node,
     ])
 

@@ -13,7 +13,7 @@ inspec:                                            # INSPEC: what INIT does if t
   INSPEC_ALTITUDE_M:                     6.0       # Absolute world altitude flown in INSPE and HOVERING [m].
 
 geofence:                                          # GEOFENCE: keeps every setpoint inside the mocap lab boundary (off in sim)
-  # Boundary (polygon, ceiling, margins) in params/mocap_boundaries.yaml. A drone within its edge margin of a wall/ceiling -> PX4 LAND.
+  # Boundary (polygon, ceiling, setpoint margin) in mocap_boundaries_check/config/mocap_boundaries.yaml; breaches are that node's job.
   # Position setpoints are moved to the nearest point inside; velocity pushing further out at a wall is removed. No floor.
   GEOFENCE_ENABLE:                       0         # 1 = enforce the lab boundary, 0 = off.
 

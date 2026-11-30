@@ -16,6 +16,7 @@
   <depend>nav_msgs</depend>
   <depend>px4_msgs</depend>
   <depend>ulisse_msgs</depend>
+  <depend>mocap_boundaries_check</depend>
 
   <export>
     <build_type>ament_cmake</build_type>
