@@ -19,11 +19,16 @@
 //     flags tracking the last local_position_sp type.
 //   * Translates "actual_task" action enum to /drone_state (Float32) for the
 //     RPi-side fsm_raspicam package.
-//   * Safety LAND latch (all modes): while armed, a mocap boundary breach
-//     (/mocap_boundaries/input_setpoint out_of_mocap/safety_kill) or PX4 in Land
-//     (e.g. the RC mode switch at Land) stops the offboard heartbeat and setpoints
-//     and sends PX4 LAND (repeated every 0.5 s for a breach, once for an RC Land
-//     so the pilot can still switch away). Cleared when disarmed.
+//   * Safety (all modes). The RC flight-mode switch is read directly from
+//     manual_control_setpoint.aux2 (RC_MAP_AUX2 = the same channel as
+//     RC_MAP_FLTMODE), independent of PX4's mode: -1 Manual, 0 Hold, +1 Land.
+//     - LAND latch: while armed, a mocap boundary breach
+//       (/mocap_boundaries/input_setpoint), the switch at Land, or PX4 in Land
+//       stops the offboard heartbeat and setpoints until disarm and sends PX4
+//       LAND every 0.5 s (for a breach until disarm; for the switch while it
+//       stays at Land, so the pilot can switch away).
+//     - Switch at Hold: heartbeat and setpoints paused, Hold requested every 0.5 s.
+//     Stopping the stream also makes PX4 leave offboard by itself (COM_OF_LOSS_T).
 //   * Offboard start (real drone only, M2M_MODE 1/2): the pilot arms; this node
 //     then requests offboard every 0.5 s while armed, /mission/ready is true, the
 //     RC "offboard allowed" switch (PX4 RC_MAP_AUX1) is on, guidance setpoints
@@ -155,6 +160,9 @@ public:
   }
 
 private:
+  // RC flight-mode switch position (channel read via manual_control_setpoint.aux2).
+  enum class ModeSwitch { Unknown, Manual, Hold, Land };
+
   // ===================== Republisher: PX 4 odom -> ENU =====================
 
   void onPx4Odom(const px4_msgs::msg::VehicleOdometry::SharedPtr msg)
@@ -231,7 +239,7 @@ private:
   void onLocalPositionSp(const nav_msgs::msg::Odometry::SharedPtr msg)
   {
     last_sp_time_ = now();
-    if (land_latched_) return;   // safety LAND: send PX4 nothing more
+    if (streamStopped()) return;   // safety LAND / RC Hold: send PX4 no setpoints
     px4_msgs::msg::TrajectorySetpoint setpoint;
     setpoint.timestamp = this->now().nanoseconds() / 1000;
 
@@ -348,7 +356,7 @@ private:
   void publishOffboardMode()
   {
     updateSafety();
-    if (land_latched_) return;   // no heartbeat: PX4 must not stay in / re-enter offboard
+    if (streamStopped()) return;   // no heartbeat: PX4 must not stay in / re-enter offboard
 
     px4_msgs::msg::OffboardControlMode msg;
     msg.timestamp    = this->now().nanoseconds() / 1000;
@@ -369,7 +377,7 @@ private:
       // Disarmed: end of flight. Clear everything for the next one.
       if (land_latched_) RCLCPP_INFO(get_logger(), "[SAFETY] disarmed: LAND latch cleared");
       land_latched_ = false;
-      land_by_breach_ = false;
+      land_forced_ = false;
       offboard_started_ = false;
     }
     armed_ = armed;
@@ -388,7 +396,15 @@ private:
   void onManualControl(const px4_msgs::msg::ManualControlSetpoint::SharedPtr msg)
   {
     rc_valid_ = msg->valid && msg->data_source == px4_msgs::msg::ManualControlSetpoint::SOURCE_RC;
+    // AUX1 (RC_MAP_AUX1): offboard-allowed switch.
     offboard_allowed_ = rc_valid_ && std::isfinite(msg->aux1) && msg->aux1 > 0.5f;
+    // AUX2 (RC_MAP_AUX2 = the flight-mode channel, also RC_MAP_FLTMODE): the switch
+    // position itself, read independently of whatever mode PX4 is in.
+    // -1 Manual, 0 Hold, +1 Land.
+    if (!rc_valid_ || !std::isfinite(msg->aux2)) mode_switch_ = ModeSwitch::Unknown;
+    else if (msg->aux2 >  0.5f)                  mode_switch_ = ModeSwitch::Land;
+    else if (msg->aux2 < -0.5f)                  mode_switch_ = ModeSwitch::Manual;
+    else                                         mode_switch_ = ModeSwitch::Hold;
     last_rc_time_ = now();
   }
 
@@ -403,31 +419,56 @@ private:
     return t.nanoseconds() != 0 && (now() - t).seconds() <= max_age_s;
   }
 
+  // RC switch position (Unknown if the RC is lost or stale: PX4's own RC-loss failsafe handles that).
+  ModeSwitch modeSwitch()
+  {
+    return fresh(last_rc_time_, kRcMaxAgeS) ? mode_switch_ : ModeSwitch::Unknown;
+  }
+
+  // Offboard heartbeat and setpoints are withheld while a LAND is latched or the
+  // RC mode switch is at Hold. Without them PX4 also leaves offboard by itself
+  // (COM_OF_LOSS_T / COM_OBL_RC_ACT), independently of the mode commands below.
+  bool streamStopped()
+  {
+    return land_latched_ || (armed_ && modeSwitch() == ModeSwitch::Hold);
+  }
+
   // Runs every heartbeat tick (50 ms).
   void updateSafety()
   {
-    const bool breach = fresh(last_breach_time_, kBreachHoldS);
+    const ModeSwitch sw   = modeSwitch();
+    const bool breach     = fresh(last_breach_time_, kBreachHoldS);
+    const bool rc_land    = (sw == ModeSwitch::Land);
     const bool px4_landing = (nav_state_ == px4_msgs::msg::VehicleStatus::NAVIGATION_STATE_AUTO_LAND);
 
-    if (armed_ && !land_latched_ && (breach || px4_landing)) {
+    // LAND latch: boundary breach, RC switch at Land, or PX4 already landing.
+    if (armed_ && !land_latched_ && (breach || rc_land || px4_landing)) {
       land_latched_ = true;
-      land_by_breach_ = breach;
       RCLCPP_WARN(get_logger(), "[SAFETY] LAND latched (%s): stopping offboard setpoints",
-                  breach ? "mocap boundary breach" : "PX4 in Land, e.g. RC mode switch");
-      sendCommand(px4_msgs::msg::VehicleCommand::VEHICLE_CMD_NAV_LAND, NAN, NAN);
+                  breach ? "mocap boundary breach" : rc_land ? "RC switch at Land" : "PX4 in Land");
+      sendCommand(px4_msgs::msg::VehicleCommand::VEHICLE_CMD_NAV_LAND);
       last_land_cmd_time_ = now();
     }
-    if (land_latched_ && breach) land_by_breach_ = true;   // a breach after an RC Land: keep forcing LAND
-
-    // Breach: keep forcing LAND until disarmed. RC Land: sent once above, so the
-    // pilot can still switch to Manual/Hold.
-    if (armed_ && land_latched_ && land_by_breach_ && (now() - last_land_cmd_time_).seconds() >= kCmdPeriodS) {
-      sendCommand(px4_msgs::msg::VehicleCommand::VEHICLE_CMD_NAV_LAND, NAN, NAN);
+    // A breach keeps LAND forced until disarm; the RC switch only while it stays at Land,
+    // so the pilot can move it to Manual/Hold and take over (the stream stays stopped).
+    if (breach) land_forced_ = true;
+    if (armed_ && land_latched_ && (land_forced_ || rc_land) &&
+        (now() - last_land_cmd_time_).seconds() >= kCmdPeriodS) {
+      sendCommand(px4_msgs::msg::VehicleCommand::VEHICLE_CMD_NAV_LAND);
       last_land_cmd_time_ = now();
     }
 
-    // Offboard start: real drone only.
-    if (!hw_ || land_latched_ || offboard_started_ || !armed_) return;
+    // RC switch at Hold (no LAND latched): keep asking PX4 for Hold (Loiter).
+    if (armed_ && !land_latched_ && sw == ModeSwitch::Hold &&
+        (now() - last_hold_cmd_time_).seconds() >= kCmdPeriodS) {
+      // DO_SET_MODE: param1 = 1 (custom), param2 = 4 (AUTO), param3 = 3 (LOITER = Hold).
+      sendCommand(px4_msgs::msg::VehicleCommand::VEHICLE_CMD_DO_SET_MODE, 1.0f, 4.0f, 3.0f);
+      last_hold_cmd_time_ = now();
+      RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000, "[SAFETY] RC switch at Hold: offboard stream paused, Hold requested");
+    }
+
+    // Offboard start: real drone only, never while the mode switch is at Hold/Land.
+    if (!hw_ || land_latched_ || offboard_started_ || !armed_ || sw != ModeSwitch::Manual) return;
     const bool ready   = mission_ready_ && fresh(last_ready_time_, kReadyMaxAgeS);
     const bool allowed = offboard_allowed_ && fresh(last_rc_time_, kRcMaxAgeS);
     const bool sp_ok   = fresh(last_sp_time_, kSetpointMaxAgeS);
@@ -439,13 +480,14 @@ private:
     }
   }
 
-  void sendCommand(uint32_t command, float param1, float param2)
+  void sendCommand(uint32_t command, float param1 = NAN, float param2 = NAN, float param3 = NAN)
   {
     px4_msgs::msg::VehicleCommand cmd{};
     cmd.timestamp = now().nanoseconds() / 1000;
     cmd.command = command;
     cmd.param1 = param1;
     cmd.param2 = param2;
+    cmd.param3 = param3;
     cmd.param4 = NAN;
     cmd.param5 = NAN;
     cmd.param6 = NAN;
@@ -492,7 +534,9 @@ private:
   bool armed_ {false};
   uint8_t nav_state_ {0};
   bool land_latched_ {false};
-  bool land_by_breach_ {false};
+  bool land_forced_ {false};       // a breach: LAND re-sent until disarm
+  ModeSwitch mode_switch_ {ModeSwitch::Unknown};
+  rclcpp::Time last_hold_cmd_time_ {0, 0, RCL_ROS_TIME};
   bool offboard_started_ {false};
   bool rc_valid_ {false};
   bool offboard_allowed_ {false};
