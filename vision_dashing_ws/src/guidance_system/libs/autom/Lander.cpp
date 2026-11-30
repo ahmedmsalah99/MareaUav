@@ -446,7 +446,17 @@ void Lander::updateSignals() {
 
   // dz is negative-down (downDist = -dz), so a positive offset is SUBTRACTED
   // here to push the reported distance up in both branches.
-  if( switchSensor )
+  // Below the switch height the sonar is used only while it is valid and fresh
+  // (AutomaticNode clears UltrasonicDataUpdated when it goes stale); otherwise the
+  // camera height is the fallback rather than a frozen or out-of-range sonar value.
+  const bool sonarOk = _UltraInfo.IsValid && _UltraInfo.UltrasonicDataUpdated;
+  if (!switchSensor && !sonarOk) {
+    static int fallbackLog = 0;
+    if ((fallbackLog++ % 50) == 0)
+      std::cout << "[SENSOR] sonar invalid/stale below " << param.sensorSwitchHeight
+                << " m: using the camera height" << std::endl;
+  }
+  if( switchSensor || !sonarOk )
 		dz = _VisionPose.getZ() - camOffset;
 	else
 		dz = -(_UltraInfo.getZ() + sonarOffset);

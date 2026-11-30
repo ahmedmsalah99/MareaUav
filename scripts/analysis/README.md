@@ -71,3 +71,18 @@ Ground truth: mocap rigid bodies in the lab and in mocap sim (converted like
 `mocap_px4_bridge`, so the same frame as PX4 and the lab polygon). Plain sim has
 no pad truth topic: vision error uses `platform_center_gt` instead, and the
 touchdown/COMP/sonar-vs-truth metrics are NaN.
+
+## Ultrasonic bench test (no flight)
+Run only the sonar node on the Pi and record its raw and filtered output, one bag
+per condition (pad at different heights, too close, nothing below, tilted pad,
+props spinning...):
+
+```bash
+ros2 run ultrasonic_sensor ultrasonic_sensor_node_Mocap2mav --ros-args -r __ns:=/splash
+ros2 bag record -o ~/marea_bags/sonar_<condition> /splash/UltrasonicSensor/raw /splash/UltrasonicSensor/platform
+```
+
+On the PC: `python3 scripts/analysis/sonar_bench.py ~/marea_bags/sonar_*` writes
+`<bag>_sonar_bench/{sonar_bench.pdf, sonar_bench.json}`: rate, gaps between
+measurements (freezes/delays), valid fraction, longest invalid stretch, measured
+range, and raw vs filtered height over time.
