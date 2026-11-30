@@ -358,6 +358,11 @@ public:
     // both the landing height gate and comp()'s tracking error.
     double cameraToDroneCenterZ;
     double sonarToDroneCenterZ;
+    // LANDING_GEAR_BELOW_CENTER_M: drone centre to the bottom of the landing gear.
+    // Added at load to the near-pad thresholds (COMP_HEIGHT_BASE/CAP, COMP_BACKOFF_BELOW,
+    // COMP_RESUME_ABOVE, GO_HEIGHT_BASE/CAP), so those are set in the YAML as
+    // gear-to-pad clearances while the code keeps comparing centre-to-pad heights.
+    double landingGearBelowCenter;
 
     // Max UPWARD platform heave velocity [m/s] allowed to commit to landing.
     // One-sided on purpose: the pad may descend as fast as it likes (the gap

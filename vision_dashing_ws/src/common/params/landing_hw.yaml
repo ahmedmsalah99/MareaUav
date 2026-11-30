@@ -49,6 +49,7 @@ height_sensors:                                    # HEIGHT SENSORS
   # Camera and sonar must be measured to the SAME point, or the height jumps when the Lander switches between them.
   CAMERA_TO_DRONE_CENTER_Z_M:            0.0       # Camera [m].
   SONAR_TO_DRONE_CENTER_Z_M:             0.082     # Sonar [m].
+  LANDING_GEAR_BELOW_CENTER_M:           0.14      # Drone centre to the bottom of the landing gear [m] (real drone: 15.94 cm leg at 30.4 deg -> 13.75 cm, rounded up). Added to the COMP/GO clearances in landing_common.yaml.
   SENSOR_SWITCH_HEIGHT_M:                0.83      # Above this camera-measured height the height comes from the camera, below it from the sonar [m].
 
 init:                                              # INIT: fly to the START POINT
