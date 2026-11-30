@@ -40,19 +40,32 @@ python3 scripts/analysis/compare_runs.py ~/marea_bags -o ~/thesis/figures
 | `trajectory_top.pdf` | top view of drone and pad paths (+ lab polygon in mocap) |
 | `height_states.pdf` | drone/pad height and drone-pad gap, landing states shaded |
 | `vision_error.pdf` | AprilTag drone-to-pad estimate vs ground truth, and its error |
-| `sonar_vs_truth.pdf` | sonar height (valid/invalid) vs ground-truth drone-pad height |
+| `sonar_vs_truth.pdf` | sonar height (valid / saturated / invalid) vs ground-truth drone-pad height |
+| `sonar_calibration.pdf` | sonar vs truth (airborne, in range, not saturated) with linear fit, and residual histogram |
+| `touchdown.pdf` | pad-centred top view of where the drone touched down (`--pad-size` draws the pad) |
 | `heave.pdf` | heave estimate and prediction vs pad truth |
 | `go_nogo.pdf` | raw GO, vote fraction and latched GO over the landing |
 | `compare_*.pdf` | box plots per condition (compare_runs.py) |
+| `compare_touchdown.pdf` | all runs' touchdown points on one pad-centred plot, one colour per condition, x = mean |
 
 `summary_table.tex` is a `booktabs` table (mean ± std per condition): add
 `\usepackage{booktabs}` and `\input{summary_table.tex}`.
 
+### Touchdown time
+From the recorded data: the start of the first stretch, after the landing starts,
+where the drone-pad height is flat (within +-1.5 cm for 0.5 s) at the pad level
+(within 5 cm of its lowest value). So it is the moment of contact, not the GO /
+disarm before it, and not affected by the drone being moved afterwards.
+Without pad truth (sea) it falls back to the guidance's `touched_down` flag, then
+to entering LANDING_DONE; `touchdown_method` in the metrics says which was used.
+
 ### Metrics (`metrics.json` / `all_runs.csv`)
 Success (`landed`), `aborted`, `boundary_breach`, time in each landing state,
-`landing_time_s`, `go_to_touch_s`, touchdown horizontal error and relative
-vertical speed (needs pad truth), COMP gap mean/std/min, vision error
-mean/RMS/max and rate, sonar rate, valid fraction, bias and noise vs truth.
+`landing_time_s`, `go_to_touch_s`, `touchdown_method`, touchdown offset
+(`touch_dx_m`, `touch_dy_m`), horizontal error and relative vertical speed over
+the last 0.1 s before contact (needs pad truth), COMP gap mean/std/min, vision
+error mean/RMS/max and rate, sonar rate, valid / saturated fraction, max reading,
+and the calibration fit sonar = scale x truth + offset with the residual noise.
 
 Ground truth: mocap rigid bodies in the lab and in mocap sim (converted like
 `mocap_px4_bridge`, so the same frame as PX4 and the lab polygon). Plain sim has
