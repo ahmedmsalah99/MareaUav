@@ -171,7 +171,7 @@ def generate_launch_description():
         parameters=[os.path.join(get_package_share_directory('mocap_boundaries_check'),
                                  'config', 'mocap_boundaries.yaml')],
         remappings=[('/x500_1/fmu/out/vehicle_odometry', '/fmu/out/vehicle_odometry'),
-                    ('/x500_1/fmu/out/vehicle_status', '/fmu/out/vehicle_status'),
+                    ('/x500_1/fmu/out/vehicle_status', '/fmu/out/vehicle_status_v1'),  # PX4 1.16 versioned topic
                     ('/x500_1/fmu/in/vehicle_command', '/fmu/in/vehicle_command'),
                     ('/x500_1/input_setpoint', '/mocap_boundaries/input_setpoint')],
     )
