@@ -3,4 +3,4 @@
 /**/Basic_kalman_filter_for_ultra_Sensor:
   ros__parameters:
     min_range_m: 0.21   # what the sonar reads with the drone resting (on the pad)
-    max_range_m: 0.48   # beyond this the HC-SR04 on the drone gave no reliable readings (bench test)
+    max_range_m: 0.38   # bench test (height raised gradually): the reading stops following the height above ~0.38 m

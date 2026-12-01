@@ -50,7 +50,7 @@ height_sensors:                                    # HEIGHT SENSORS
   CAMERA_TO_DRONE_CENTER_Z_M:            0.0       # Camera [m].
   SONAR_TO_DRONE_CENTER_Z_M:             0.082     # Sonar [m].
   LANDING_GEAR_BELOW_CENTER_M:           0.14      # Drone centre to the bottom of the landing gear [m] (real drone: 15.94 cm leg at 30.4 deg -> 13.75 cm, rounded up). Added to the COMP/GO clearances in landing_common.yaml.
-  SENSOR_SWITCH_HEIGHT_M:                0.83      # Above this camera-measured height the height comes from the camera, below it from the sonar [m].
+  SENSOR_SWITCH_HEIGHT_M:                0.38      # Above this camera-measured height the height comes from the camera, below it from the sonar [m]. Real HC-SR04 on the drone: reliable only up to ~0.38 m (bench test); = ultrasonic.yaml max_range_m.
 
 init:                                              # INIT: fly to the START POINT
   # The start point is behind the pad and above it; the SLOPE then glides from it to HOLD_HEIGHT_M above the pad.
