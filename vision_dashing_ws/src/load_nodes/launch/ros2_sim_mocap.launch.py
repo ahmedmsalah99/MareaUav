@@ -182,7 +182,12 @@ def generate_launch_description():
         remappings=[('/x500_1/fmu/out/vehicle_odometry', '/splash/fmu/out/vehicle_odometry'),
                     ('/x500_1/fmu/out/vehicle_status', '/splash/fmu/out/vehicle_status_v1'),  # PX4 1.16 versioned topic
                     ('/x500_1/fmu/in/vehicle_command', '/splash/fmu/in/vehicle_command'),
-                    ('/x500_1/input_setpoint', '/splash/mocap_boundaries/input_setpoint')],
+                    ('/x500_1/input_setpoint', '/splash/mocap_boundaries/input_setpoint'),
+                    # The lab node also listens to the other drones of its 3-drone ring
+                    # (x500_2, x500_3) and lands ours if one of them breaches. Other teams'
+                    # drones in the lab may use those names, so point them at unused topics.
+                    ('/x500_2/input_setpoint', '/splash/mocap_boundaries/unused_x500_2'),
+                    ('/x500_3/input_setpoint', '/splash/mocap_boundaries/unused_x500_3')],
     )
 
     # Every node runs in the 'splash' namespace (avoids clashes with other drones in the lab);
