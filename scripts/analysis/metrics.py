@@ -134,18 +134,45 @@ def longest_true_run(t, flags):
     return float(best)
 
 
+SONAR_OUTLIER_M = 0.10    # a raw reading this far from its neighbours' median is an outlier (false echo)
+
+
+def sonar_outliers(r, window=5):
+    """Count valid raw readings that jump far from the median of their neighbours."""
+    v = r[np.isfinite(r)]
+    if len(v) < window:
+        return 0
+    h = window // 2
+    count = 0
+    for i in range(len(v)):
+        nb = np.r_[v[max(0, i - h):i], v[i + 1:i + 1 + h]]
+        if len(nb) and abs(v[i] - np.median(nb)) > SONAR_OUTLIER_M:
+            count += 1
+    return count
+
+
 def sonar_timing(s):
-    """Raw-sonar timing and reliability (freezes, delays, dropouts, measured range)."""
-    raw = s.get('sonar_raw')
+    """Raw-sonar timing and reliability (freezes, delays, dropouts), and the range measured:
+    1st / 99th percentiles (robust to single false echoes) of the raw readings (the sensor)
+    and of the filtered height (what the guidance saw), plus the outlier count."""
+    raw, filt = s.get('sonar_raw'), s.get('sonar')
     keys = ['sonar_raw_rate_hz', 'sonar_gap_median_ms', 'sonar_gap_p99_ms', 'sonar_gap_max_ms',
             'sonar_gaps_over_100ms', 'sonar_raw_valid_fraction', 'sonar_longest_no_echo_s',
-            'sonar_range_min_m', 'sonar_range_max_m']
+            'sonar_range_min_m', 'sonar_range_max_m', 'sonar_outliers', 'sonar_outlier_fraction',
+            'sonar_filtered_min_m', 'sonar_filtered_max_m']
+    out = {k: NAN for k in keys}
+    if filt is not None and len(filt['t']):
+        fv = filt['z'][filt['valid'] > 0.5]
+        if len(fv):
+            out['sonar_filtered_min_m'] = float(np.percentile(fv, 1))
+            out['sonar_filtered_max_m'] = float(np.percentile(fv, 99))
     if raw is None or len(raw['t']) < 2:
-        return {k: NAN for k in keys}
+        return out
     t, r = raw['t'], raw['range']
     gaps = np.diff(t)
     ok = np.isfinite(r)
-    return {
+    n_out = sonar_outliers(r)
+    out.update({
         'sonar_raw_rate_hz': float(len(t) / (t[-1] - t[0])),
         'sonar_gap_median_ms': float(np.median(gaps) * 1e3),
         'sonar_gap_p99_ms': float(np.percentile(gaps, 99) * 1e3),
@@ -153,9 +180,12 @@ def sonar_timing(s):
         'sonar_gaps_over_100ms': float(np.sum(gaps > 0.1)),
         'sonar_raw_valid_fraction': float(np.mean(ok)),
         'sonar_longest_no_echo_s': longest_true_run(t, ~ok),
-        'sonar_range_min_m': float(np.min(r[ok])) if np.any(ok) else NAN,
-        'sonar_range_max_m': float(np.max(r[ok])) if np.any(ok) else NAN,
-    }
+        'sonar_range_min_m': float(np.percentile(r[ok], 1)) if np.any(ok) else NAN,
+        'sonar_range_max_m': float(np.percentile(r[ok], 99)) if np.any(ok) else NAN,
+        'sonar_outliers': float(n_out),
+        'sonar_outlier_fraction': float(n_out / max(1, np.sum(ok))),
+    })
+    return out
 
 
 def run_metrics(s):
