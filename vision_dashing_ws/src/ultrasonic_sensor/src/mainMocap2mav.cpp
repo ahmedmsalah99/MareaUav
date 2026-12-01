@@ -8,8 +8,8 @@
 //
 // Robustness (bench-tested behaviour of the HC-SR04):
 //   * every GPIO wait in the driver is bounded, so the loop never freezes;
-//   * readings outside [min, max] range or without an echo are invalid and are
-//     NOT fed to the filter;
+//   * readings outside [min_range_m, max_range_m] (config/ultrasonic*.yaml) or
+//     without an echo are invalid and are NOT fed to the filter;
 //   * a median of the last 3 valid readings rejects single spikes (e.g. a stray
 //     echo or the process being pre-empted mid-measurement);
 //   * the filtered height stays valid through short dropouts (kHoldValidS), then
@@ -36,8 +36,6 @@
 
 static constexpr double kRateHz      = 20.0;
 static constexpr double kHoldValidS  = 0.25;   // keep is_valid through dropouts shorter than this
-static constexpr double kMinRangeM   = 0.03;   // published in the raw Range message
-static constexpr double kMaxRangeM   = 4.0;
 
 // 1-D Kalman filter (random walk), unchanged tuning.
 static constexpr double Q = 0.5e-3;   // process noise covariance
@@ -47,6 +45,11 @@ int main(int argc, char **argv)
 {
   rclcpp::init(argc, argv);
   auto node = rclcpp::Node::make_shared("Basic_kalman_filter_for_ultra_Sensor");
+
+  // Valid range [m] from config/ultrasonic.yaml (real) or ultrasonic_sim.yaml (no defaults).
+  const double min_range = node->declare_parameter<double>("min_range_m");
+  const double max_range = node->declare_parameter<double>("max_range_m");
+  RCLCPP_INFO(node->get_logger(), "ultrasonic valid range %.2f - %.2f m", min_range, max_range);
 
   auto sonar = std::make_shared<UltrasonicSensor>();
   sonar->setParameters(trigger, echo, timeout);
@@ -83,7 +86,7 @@ int main(int argc, char **argv)
 
     // 1. Measure.
     const double d     = sonar->getDistance();
-    const bool   valid = sonar->GetValidity() && std::isfinite(d);
+    const bool   valid = sonar->GetValidity() && std::isfinite(d) && d >= min_range && d <= max_range;
     const rclcpp::Time now = clock->now();
 
     sensor_msgs::msg::Range raw;
@@ -91,8 +94,8 @@ int main(int argc, char **argv)
     raw.header.frame_id = "sonar_link";
     raw.radiation_type  = sensor_msgs::msg::Range::ULTRASOUND;
     raw.field_of_view   = 0.26;   // HC-SR04 ~15 deg half-angle
-    raw.min_range       = kMinRangeM;
-    raw.max_range       = kMaxRangeM;
+    raw.min_range       = min_range;
+    raw.max_range       = max_range;
     raw.range           = valid ? d : NAN;
     raw_pub->publish(raw);
 

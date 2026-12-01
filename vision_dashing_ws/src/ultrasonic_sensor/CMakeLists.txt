@@ -93,6 +93,7 @@ target_link_libraries(${PROJECT_NAME}_node_Mocap2mav "${typesupport_target}")
 ament_target_dependencies(${PROJECT_NAME}_node_Mocap2mav rclcpp std_msgs sensor_msgs geometry_msgs rcl_interfaces)
 
 install(TARGETS ${PROJECT_NAME}_node_Mocap2mav DESTINATION lib/${PROJECT_NAME})
+install(DIRECTORY config DESTINATION share/${PROJECT_NAME})
 install(
   TARGETS UltrasonicSensor
   DESTINATION lib
