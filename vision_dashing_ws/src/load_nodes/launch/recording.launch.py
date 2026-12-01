@@ -13,7 +13,9 @@ Launch arguments (also settable on the parent launch's command line):
     bag_prefix:=<name>   bag folder name prefix (default: the mode, e.g. 'mocap')
     bag_dir:=<path>      where bags go (default ~/marea_bags)
 
-Bag folder: <bag_dir>/<bag_prefix>_<YYYY-MM-DD_HH-MM-SS>, zstd-compressed.
+Bag folder: <bag_dir>/<bag_prefix>_<YYYY-MM-DD_HH-MM-SS>. Not compressed while recording
+(compressing the last file at Ctrl+C took longer than launch allows, so the
+recorder was killed before writing metadata.yaml); compress afterwards if needed.
 No camera images are recorded (they would fill the Pi); everything else the
 analysis needs is: drone/pad poses (incl. mocap ground truth), setpoints,
 landing state/diagnostics, vision estimates, sonar, heave/SPA, PX4 status.
@@ -74,9 +76,11 @@ def _start(context):
     out = os.path.join(bag_dir, f'{prefix}_{stamp}')
     topics = [f'{NS}/{t}' for t in _COMMON + _PER_MODE[mode]] + _GLOBAL
     return [ExecuteProcess(
-        cmd=['ros2', 'bag', 'record', '-o', out,
-             '--compression-mode', 'file', '--compression-format', 'zstd'] + topics,
-        output='screen')]
+        cmd=['ros2', 'bag', 'record', '-o', out] + topics,
+        output='screen',
+        # On Ctrl+C give the recorder time to flush and write metadata.yaml before
+        # launch escalates to SIGTERM / SIGKILL (default ~5 s).
+        sigterm_timeout='30', sigkill_timeout='30')]
 
 
 def generate_launch_description():
