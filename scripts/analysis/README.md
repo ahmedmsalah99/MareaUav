@@ -83,6 +83,9 @@ by hand (props off) over the pad or at known distances, stop, then run
   readings against the true height, with offset, scale and noise;
 * metrics: `sonar_raw_rate_hz`, `sonar_gap_median/p99/max_ms`,
   `sonar_gaps_over_100ms`, `sonar_raw_valid_fraction`, `sonar_longest_no_echo_s`,
-  `sonar_range_min/max_m`, plus the calibration values.
+  `sonar_range_min/max_m` (1st / 99th percentile of the raw readings: the sensor),
+  `sonar_filtered_min/max_m` (same for the filtered height the guidance used),
+  `sonar_outliers` / `sonar_outlier_fraction` (raw readings > 10 cm from their
+  neighbours' median: false echoes), plus the calibration values.
 
 Landing metrics are simply NaN for such a run.
