@@ -1,0 +1,6 @@
+# Ultrasonic node, real drone (HC-SR04). Readings outside [min, max] are invalid:
+# not used by the filter, and the guidance falls back to the camera height.
+/**/Basic_kalman_filter_for_ultra_Sensor:
+  ros__parameters:
+    min_range_m: 0.21   # what the sonar reads with the drone resting (on the pad)
+    max_range_m: 0.38   # bench test (height raised gradually): the reading stops following the height above ~0.38 m

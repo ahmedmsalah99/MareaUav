@@ -1,0 +1,5 @@
+# Ultrasonic node, simulation (Gazebo ray sensor: 0.02-0.83 m in iris.sdf.jinja).
+/**/Basic_kalman_filter_for_ultra_Sensor:
+  ros__parameters:
+    min_range_m: 0.02
+    max_range_m: 0.83

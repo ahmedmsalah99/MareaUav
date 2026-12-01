@@ -112,7 +112,8 @@ def generate_launch_description():
     px4_bridge_node = Node(package='px4_bridge', executable='bridge_node', output='screen')
 
     ultrasonic_node = Node(package='ultrasonic_sensor',
-                           executable='ultrasonic_sensor_node_Mocap2mav', output='screen')
+                           executable='ultrasonic_sensor_node_Mocap2mav', output='screen',
+                           parameters=[os.path.join(get_package_share_directory('ultrasonic_sensor'), 'config', 'ultrasonic.yaml')])
 
     payload_node = Node(package='payload_releaser', executable='payload_releaser', output='screen')
 
