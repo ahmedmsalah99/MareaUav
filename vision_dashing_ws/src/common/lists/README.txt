@@ -7,5 +7,10 @@ Land task, "platform" field:
 Only platform=1 needs the pad: the /mission/ready check asks for it only then.
 
 list_mocap.txt       mocap lab: take off, go above the pad, land on it.
-list_mocap_home.txt  mocap lab: take off, go to the same point, land back where it took off.
+list_mocap_home.txt  mocap lab, no pad: take off, go to (0, 0, 2 m) in the lab frame (absolute move,
+                     no target), land back where it took off.
+
+Move task: with no "target", x/y/z are local lab coordinates (ENU, m). With target=platform
+on the real drone, x/y are read as longitude/latitude relative to home_lon/home_lat (GPS
+missions), so don't use it for mocap points.
 Pick the file with: ros2 launch load_nodes ros2_mocap.launch.py mission_list:=list_mocap_home.txt

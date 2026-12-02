@@ -2,7 +2,6 @@ type=takeoff
 z=1.2
 threshold=0.2
 type=move
-target=platform
 x=0.0
 y=0.0
 z=2.0
