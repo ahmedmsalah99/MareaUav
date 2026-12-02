@@ -164,10 +164,7 @@ def generate_launch_description():
     # target_system 1; the remaps point it at our un-namespaced PX4 topics.
     gps_sync_node = Node(
         package='time_synchro_gps_sys', executable='time_synchro_gps_sys_main', output='screen',
-        arguments=['x500_1'],
-        remappings=[('/x500_1/fmu/out/sensor_gps', '/splash/fmu/out/sensor_gps'),
-                    ('/x500_1/fmu/out/vehicle_command_ack', '/splash/fmu/out/vehicle_command_ack'),
-                    ('/x500_1/fmu/in/vehicle_command', '/splash/fmu/in/vehicle_command')],
+        arguments=['splash'],   # agent name = our namespace: its topics are /splash/fmu/... directly
     )
 
     # Lab boundary check (mocap_boundaries_check): on a breach (drone within 5 cm of a

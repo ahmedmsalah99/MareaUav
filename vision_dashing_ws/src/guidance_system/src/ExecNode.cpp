@@ -370,7 +370,7 @@ private:
   void setupMissionReady(const rclcpp::QoS& px4_qos)
   {
     for (const auto& t : mission_)
-      if (t.action == common::actions::LAND) mission_has_land_ = true;
+      if (t.action == common::actions::LAND && t.params[0] == 1) mission_has_land_ = true;   // pad landings only
 
     ready_pub_ = create_publisher<std_msgs::msg::Bool>("mission/ready", rclcpp::QoS(rclcpp::KeepLast(1)).reliable());
     estimator_flags_sub_ = create_subscription<px4_msgs::msg::EstimatorStatusFlags>(

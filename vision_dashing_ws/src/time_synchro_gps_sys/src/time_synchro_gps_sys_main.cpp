@@ -133,7 +133,7 @@ int main(int argc, char ** argv)
   const auto arguments = rclcpp::remove_ros_arguments(argc, argv);
   if (arguments.size() < 2 || (arguments[1] != "splash" && arguments[1] != "x500_2" && arguments[1] != "x500_3"))
   {
-    RCLCPP_ERROR(rclcpp::get_logger("time_synchro_gps_sys"), "Expected agent x500_1, x500_2 or x500_3");
+    RCLCPP_ERROR(rclcpp::get_logger("time_synchro_gps_sys"), "Expected agent splash, x500_2 or x500_3");
     rclcpp::shutdown();
     return 1;
   }
