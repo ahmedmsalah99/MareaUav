@@ -47,10 +47,6 @@ private:
 
     int    _plat;
 
-    /// Take-off point (set by Automatic), used by platform=2 (land back at take-off).
-    bool   _takeoffSet = false;
-    double _takeoffX = 0.0, _takeoffY = 0.0, _takeoffZ = 0.0;
-
     /**
      *  Pose of the platform respect to the absolute reference frame
      */
@@ -114,12 +110,6 @@ private:
         if (_plat == 0){
             std::cout << "simpleLanding " << std::endl;
             simpleLanding((float)_xin,(float)_yin,0);
-        } else if (_plat == 2) {
-            // Land back where the drone took off (no pad, no vision): simple landing at
-            // the take-off point, down to the take-off height. Without a recorded
-            // take-off, land below the current position.
-            if (_takeoffSet) simpleLanding((float)_takeoffX, (float)_takeoffY, (float)_takeoffZ);
-            else             simpleLanding((float)_xin, (float)_yin, 0);
         } else {
 
             // this is used to reset the lander if needed
@@ -162,10 +152,7 @@ private:
 
 public:
     /** Where the drone took off: a landing abort returns and lands here. */
-    void setTakeoffPosition(double x, double y, double z) {
-        _lander.setTakeoffPosition(x, y, z);
-        _takeoffSet = true; _takeoffX = x; _takeoffY = y; _takeoffZ = z;
-    }
+    void setTakeoffPosition(double x, double y, double z) { _lander.setTakeoffPosition(x, y, z); }
 
     Land(MavState *_state, MavState *_comm,exec::task *_actualTask, MavState* _platform, MavState* _Vision, MavState* _Ultrasonic, SeaState* _Sea) : Command(_state, _comm, _actualTask) , _plat(_plat), _platformPose(_platform), _VisionPose(_Vision),_UltrasonicInfo(_Ultrasonic),_seaState(_Sea){}
 
