@@ -370,7 +370,7 @@ private:
   void setupMissionReady(const rclcpp::QoS& px4_qos)
   {
     for (const auto& t : mission_)
-      if (t.action == common::actions::LAND) mission_has_land_ = true;
+      if (t.action == common::actions::LAND && t.params[0] == 1) mission_has_land_ = true;   // pad landings only
 
     ready_pub_ = create_publisher<std_msgs::msg::Bool>("mission/ready", rclcpp::QoS(rclcpp::KeepLast(1)).reliable());
     estimator_flags_sub_ = create_subscription<px4_msgs::msg::EstimatorStatusFlags>(
@@ -436,14 +436,14 @@ private:
         why = "mission point above the lab ceiling (id " + std::to_string(t.id) + ")";
     }
     if (why.empty() && ready_mocap_) {
-      if (!fresh(last_flags_time_, 1.0) || !ev_fused_) why = "PX4 not fusing mocap";
+      if (!fresh(last_flags_time_, 3.0) || !ev_fused_) why = "PX4 not fusing mocap";
       else if (!lab_fence_.contains(current_pose_.getX(), current_pose_.getY()) || current_pose_.getZ() > lab_ceiling_)
         why = "drone outside the lab boundary";
       else if (mission_has_land_ && !fresh(last_pad_time_, 0.3)) why = "pad not seen by mocap";
       else if (mission_has_land_ && !lab_fence_.contains(pad_x_, pad_y_)) why = "pad outside the lab boundary";
     }
     if (why.empty() && ready_sea_) {
-      if (!fresh(last_flags_time_, 1.0) || !gnss_fused_) why = "PX4 not fusing GPS";
+      if (!fresh(last_flags_time_, 3.0) || !gnss_fused_) why = "PX4 not fusing GPS";
       else if (!fresh(last_gps_time_, 1.0) || !gps_3d_fix_) why = "no 3D GPS fix";
     }
 
