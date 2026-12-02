@@ -60,7 +60,7 @@ void set_global_position_origin(uint64_t timestamp, rclcpp::Publisher<px4_msgs::
   msg.param7 = 0.0;
 
 	msg.command = px4_msgs::msg::VehicleCommand::VEHICLE_CMD_SET_GPS_GLOBAL_ORIGIN;
-  if(agent_name == "x500_1")
+  if(agent_name == "splash")
   {
   	msg.target_system = 1;
   }
@@ -131,7 +131,7 @@ int main(int argc, char ** argv)
 {
   rclcpp::init(argc, argv);
   const auto arguments = rclcpp::remove_ros_arguments(argc, argv);
-  if (arguments.size() < 2 || (arguments[1] != "x500_1" && arguments[1] != "x500_2" && arguments[1] != "x500_3"))
+  if (arguments.size() < 2 || (arguments[1] != "splash" && arguments[1] != "x500_2" && arguments[1] != "x500_3"))
   {
     RCLCPP_ERROR(rclcpp::get_logger("time_synchro_gps_sys"), "Expected agent x500_1, x500_2 or x500_3");
     rclcpp::shutdown();
