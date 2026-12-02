@@ -40,7 +40,12 @@ void synchronizeSystemData()
 
     if(clock_settime(CLOCK_REALTIME, &ts) != 0)
     {
-        std::cout << "clock_settime failed: " << std::strerror(errno) << std::endl;
+        // Setting the clock needs root / CAP_SYS_TIME. Without it every retry fails the
+        // same way, so report once and stop trying (the global origin is still set).
+        std::cout << "clock_settime failed: " << std::strerror(errno)
+                  << " -> system clock NOT synced to GPS, not retrying"
+                  << " (grant it with: sudo setcap cap_sys_time+ep <this executable>)" << std::endl;
+        synchronized = true;
         return;
     }
 
