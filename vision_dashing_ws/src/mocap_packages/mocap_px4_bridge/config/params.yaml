@@ -6,5 +6,5 @@
     # NED z [m] of the drone centre when it sits on the ground, negative (e.g. -0.16
     # if the centre is 16 cm above the floor). At the first mocap sample (drone on
     # the ground!) the rigid-body-to-centre offset is measured and removed from
-    # every pose sent to PX4. 0 = no correction. SET THIS before flying.
-    drone_center_z_ned_m: 0.0
+    # every pose sent to PX4. 0 = no correction.
+    drone_center_z_ned_m: -0.15   # centre 15 cm above the floor
