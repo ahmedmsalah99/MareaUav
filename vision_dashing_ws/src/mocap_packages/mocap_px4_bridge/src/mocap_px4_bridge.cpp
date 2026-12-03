@@ -3,6 +3,9 @@
 #include <chrono>
 #include <memory>
 #include <cmath>
+#include <array>
+
+#include <Eigen/Dense>
 
 #include "rclcpp/rclcpp.hpp"
 
@@ -25,6 +28,9 @@ public:
 	MocapPX4Bridge() : Node("mocap_px4_bridge") {
 		this->declare_parameter("mocap_topic", "/Robot_1/pose");
 		this->declare_parameter("px4_topic", "/fmu/in/vehicle_visual_odometry");
+		// NED z [m] of the drone centre when it sits on the ground (negative = above
+		// the floor). 0 disables the correction. From config/params.yaml, no default.
+		_center_z_ned = this->declare_parameter<double>("drone_center_z_ned_m");
 
 		const std::string mocap_topic = this->get_parameter("mocap_topic").as_string();
 		const std::string px4_topic = this->get_parameter("px4_topic").as_string();
@@ -38,6 +44,13 @@ public:
 
 private:
 	void poseCallback(const geometry_msgs::msg::PoseStamped::UniquePtr);
+	void fixingOdometry(px4_msgs::msg::VehicleOdometry &odom_data);
+	void quaternionToEuler(std::array<float, 4> q);
+
+	double _center_z_ned = 0.0;
+	bool   _first_mocap = true;
+	double _z_off = 0.0;
+	double _euler_angles[3] = {0.0, 0.0, 0.0};
 
 	rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr poseSub;
 	rclcpp::Publisher<px4_msgs::msg::VehicleOdometry>::SharedPtr odomPub;
@@ -99,12 +112,89 @@ void MocapPX4Bridge::poseCallback(const geometry_msgs::msg::PoseStamped::UniqueP
         odomMsg.q[2] = -poseMsg->pose.orientation.x;
         odomMsg.q[3] = poseMsg->pose.orientation.y;
 
+	// Move the rigid-body point to the drone centre (lab StatesHandler::fixingOdometry).
+	quaternionToEuler(odomMsg.q);
+	fixingOdometry(odomMsg);
+
 	odomPub -> publish(odomMsg);
 	RCLCPP_INFO_ONCE(get_logger(), "Sent to PX4 as:");
 	RCLCPP_INFO_ONCE(get_logger(), "P: %f, %f, %f", odomMsg.position[0],
 					odomMsg.position[1], odomMsg.position[2]);
 	RCLCPP_INFO_ONCE(get_logger(), "q: %f, %f, %f, %f", odomMsg.q[0],
 					odomMsg.q[1], odomMsg.q[2], odomMsg.q[3]);
+}
+
+
+// %%%--------------------------%%%
+// --------- FIXING ODOMETRY ----------
+
+// The mocap rigid-body point is not the drone centre. At the first mocap sample
+// (drone on the ground) the vertical offset between them is measured, then the
+// offset, rotated by the attitude, is removed from every position sent to PX4.
+void MocapPX4Bridge::fixingOdometry(px4_msgs::msg::VehicleOdometry &odom_data)
+{
+	if(_first_mocap && _center_z_ned != 0.0)
+	{
+		_z_off = (odom_data.position[2] - _center_z_ned);
+		RCLCPP_INFO(get_logger(), "drone centre offset: rigid body z %.3f, centre z %.3f -> offset %.3f m",
+		            odom_data.position[2], _center_z_ned, _z_off);
+
+		_first_mocap = false;
+	}
+
+	// adjusting the altitude to get the centre.
+	Eigen::Matrix3d R = Eigen::Matrix3d();
+	Eigen::Vector3d offset = Eigen::Vector3d();
+	Eigen::Vector3d rotated_offset = Eigen::Vector3d();
+
+	offset << 0, 0, _z_off;
+
+	double phi = _euler_angles[0];
+	double theta = _euler_angles[1];
+	double psi = _euler_angles[2];
+
+	// building the Rotation matrix from body frame to inertial frame
+	R << cos(psi)*cos(theta), sin(phi)*sin(theta)*cos(psi)-cos(phi)*sin(psi), sin(phi)*sin(psi)+cos(phi)*sin(theta)*cos(psi),
+	    cos(theta)*sin(psi), cos(phi)*cos(psi)+sin(phi)*sin(theta)*sin(psi), cos(phi)*sin(theta)*sin(psi)-sin(phi)*cos(psi),
+	    -sin(theta), sin(phi)*cos(theta), cos(phi)*cos(theta);
+
+	rotated_offset = R*offset;
+
+	odom_data.position[0] -= rotated_offset(0);
+	odom_data.position[1] -= rotated_offset(1);
+	odom_data.position[2] -= rotated_offset(2);
+}
+
+
+// %%%--------------------------%%%
+// --------- EULER ANGLES FROM QUATERNIONS ----------
+
+void MocapPX4Bridge::quaternionToEuler(std::array<float, 4> q)
+{
+	double euler_angles[3];
+	// roll (x-axis rotation)
+	double sinr_cosp = 2 * (q[0] * q[1] + q[2] * q[3]);
+	double cosr_cosp = 1 - 2 * (q[1] * q[1] + q[2] * q[2]);
+	euler_angles[0] = atan2(sinr_cosp, cosr_cosp);
+
+	// pitch (y-axis rotation)
+	double sinp = 2 * (q[0] * q[2] - q[3] * q[1]);
+	if (std::abs(sinp) >= 1)
+		euler_angles[1] = std::copysign(M_PI / 2, sinp); // use 90 degrees if out of range
+	else
+		euler_angles[1] = std::asin(sinp);
+
+	// yaw (z-axis rotation)
+	double siny_cosp = 2 * (q[0] * q[3] + q[1] * q[2]);
+	double cosy_cosp = 1 - 2 * (q[2] * q[2] + q[3] * q[3]);
+	euler_angles[2] = atan2(siny_cosp, cosy_cosp);
+
+	if(euler_angles[2] < 0.0)
+		euler_angles[2] += 2*M_PI;
+
+	_euler_angles[0] = euler_angles[0];
+	_euler_angles[1] = euler_angles[1];
+	_euler_angles[2] = euler_angles[2];
 }
 
 

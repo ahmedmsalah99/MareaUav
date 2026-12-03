@@ -145,7 +145,8 @@ def generate_launch_description():
         name='mocap_px4_bridge',
         output='screen',
         parameters=[{'mocap_topic': '/splash/mocap/iris/pose',
-                     'px4_topic': '/splash/fmu/in/vehicle_visual_odometry'}],
+                     'px4_topic': '/splash/fmu/in/vehicle_visual_odometry',
+                     'drone_center_z_ned_m': 0.0}],   # sim: model origin is the centre
     )
 
     mocap_pad_bridge_node = Node(
