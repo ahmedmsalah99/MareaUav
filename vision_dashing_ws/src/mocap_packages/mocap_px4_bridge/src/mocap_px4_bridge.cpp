@@ -74,7 +74,11 @@ void MocapPX4Bridge::poseCallback(const geometry_msgs::msg::PoseStamped::UniqueP
 	px4_msgs::msg::VehicleOdometry odomMsg;
 
 	odomMsg.pose_frame = odomMsg.POSE_FRAME_FRD;
-	odomMsg.timestamp = uint64_t(poseMsg->header.stamp.sec)*1000000 + uint64_t(poseMsg->header.stamp.nanosec)/1000;
+	// Stamp with the Pi's time on arrival, not the mocap header: mocap_optitrack's
+	// Motive->Pi clock offset only ever shrinks, so after a forward jump of the Pi
+	// clock (GPS time sync) its stamps lag by the jump and PX4 rejects every sample.
+	// The transport delay this ignores (a few ms) is covered by EKF2_EV_DELAY.
+	odomMsg.timestamp = this->get_clock()->now().nanoseconds() / 1000;
 	odomMsg.timestamp_sample = odomMsg.timestamp;
 
 	//odomMsg.position[0] = poseMsg->pose.position.x;
