@@ -7,10 +7,11 @@
 #
 # EDIT BEFORE USE: the serial port and baud must match what the Pi's agent uses.
 #   - port: run `uxrce_dds_client status` in the MAVLink console with the
-#     current setup and copy the device it shows (e.g. /dev/ttyS3 for TELEM2 on
-#     many boards).
-#   - baud: 921600, as in ros2_mocap.launch.py (agent_baud) and PX4's SER_TELx_BAUD.
+#     current setup and copy the device it shows (Pixracer: TELEM2 = /dev/ttyS2;
+#     /dev/ttyS3 there is the GPS port).
+#   - baud: 2000000, as in ros2_mocap.launch.py (agent_baud). 921600 is too slow for
+#     our topics; 3000000 broke the link in our tests.
 # Keep UXRCE_DDS_CFG set to that port: PX4 starts the client first, this file
 # then restarts it with the namespace.
 uxrce_dds_client stop
-uxrce_dds_client start -t serial -d /dev/ttyS3 -b 921600 -n splash
+uxrce_dds_client start -t serial -d /dev/ttyS2 -b 2000000 -n splash
