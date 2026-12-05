@@ -16,7 +16,7 @@
     </include>-->
     <include>
       <uri>model://iris</uri>
-      <pose>-2 2 0.05 0 0 1.57</pose>
+      <pose>-2 2 0.16 0 0 1.57</pose>   <!-- MareaUav: feet 0.15 m below the centre -->
       <!-- <pose>0 0 2.83 0 0 1.14</pose> -->
     </include>
 
