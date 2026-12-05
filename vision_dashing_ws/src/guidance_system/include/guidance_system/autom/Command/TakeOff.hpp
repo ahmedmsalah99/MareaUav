@@ -59,7 +59,9 @@ private:
         _comm->setY((float)_yin);
         _comm->setZ((float)height);
 
-        Eigen::Quaterniond q = getQuatFromYaw(_yawin);
+        // Commanded yaw = -measured yaw (bridge_node flips the sign; see Lander.cpp setYaw(-yaw_plat)),
+        // so the drone keeps the heading it took off with whatever it is (was only right at yaw 0).
+        Eigen::Quaterniond q = getQuatFromYaw(-_yawin);
 
         _comm->setOrientation((float)q.w(),(float)q.x(),(float)q.y(),(float)q.z());
     }
