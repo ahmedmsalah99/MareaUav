@@ -14,6 +14,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import plots  # noqa: E402
+import research_plots  # noqa: E402
 import series  # noqa: E402
 from metrics import run_metrics  # noqa: E402
 
@@ -38,6 +39,15 @@ def load_polygon(path):
         return None
 
 
+def _safe(fig_fn, s, out_dir):
+    """A figure whose data is missing or odd is skipped (with a note), not fatal."""
+    try:
+        return fig_fn(s, out_dir)
+    except Exception as e:  # noqa: BLE001
+        print(f'  skipped {fig_fn.__name__}: {e}')
+        return None
+
+
 def analyze(bag_path, out_dir=None, boundaries=DEFAULT_BOUNDARIES, pad_size=None):
     from bag_io import read_bag
     bag_path = os.path.normpath(os.path.expanduser(bag_path))
@@ -50,7 +60,7 @@ def analyze(bag_path, out_dir=None, boundaries=DEFAULT_BOUNDARIES, pad_size=None
 
     polygon = load_polygon(boundaries) if s.get('truth') == 'mocap' else None
     figs = [plots.trajectory_top(s, out_dir, polygon), plots.touchdown(s, out_dir, pad_size / 2 if pad_size else None)] + \
-        [f(s, out_dir) for f in plots.ALL]
+        [f(s, out_dir) for f in plots.ALL] + [_safe(f, s, out_dir) for f in research_plots.ALL]
 
     with open(os.path.join(out_dir, 'metrics.json'), 'w') as f:
         json.dump(m, f, indent=2)
