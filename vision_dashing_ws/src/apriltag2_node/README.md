@@ -12,10 +12,15 @@ The source file as reference is `AprilTag2Node2_0.cpp`.
 ## Topics
 
 ### Subscriptions:
-- `/apriltag/image/compressed` (type: `sensor_msgs/CompressedImage`, format: `"jpeg"` or `"jpg"`)
+- `apriltag/image/compressed/compressed` (type: `sensor_msgs/CompressedImage`, jpeg; from `v4l2_camera` + `republish` on the Pi, the Gazebo camera in sim)
 
-### Publisher:
-- `/platform_center` (type: `geometry_msgs/TransformStamped`)
+### Publisher (relative names, under `/splash` in our launches):
+- `platform_center` (type: `geometry_msgs/TransformStamped`): drone -> pad centre (the guidance input)
+- `platform_center/tag_<id>` (type: `geometry_msgs/TransformStamped`): each tag's own estimate (diagnostics)
+- `platform_center/n_tags` (type: `std_msgs/Int32`): pad tags used in each frame, 0 = pad not seen (analysis)
+- `platform_center_gt` (sim only): ground truth for comparison
+
+Also subscribes `fmu/out/vehicle_odometry` (drone attitude/yaw).
 
 The camera intrinsics `K` is used to compute the marker tag pose `T` from the homography `H`. 
 
