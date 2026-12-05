@@ -129,16 +129,6 @@ def setpoint_series(msgs):
     return out
 
 
-def attitude_setpoint_series(msgs):
-    """fmu/out/vehicle_attitude_setpoint -> roll/pitch/yaw setpoint [rad] and thrust (normalised)."""
-    if not msgs:
-        return None
-    t = np.array([tt for tt, _ in msgs])
-    r, p, y = quat_to_euler([m.q_d for _, m in msgs])
-    thr = np.array([-m.thrust_body[2] for _, m in msgs], dtype=float)
-    return {'t': t, 'roll': r, 'pitch': p, 'yaw': y, 'thrust': thr}
-
-
 def pose_attitude_series(msgs):
     """mocap pose -> roll/pitch/yaw [rad] in the PX4 convention (pad or drone truth)."""
     if not msgs:
@@ -191,7 +181,6 @@ def build(bag):
     # PX4 estimate and commands (full state), vision quality, pad attitude, SPA.
     s['odom'] = px4_odometry_series(g('fmu/out/vehicle_odometry'))
     s['sp'] = setpoint_series(g('fmu/in/trajectory_setpoint'))
-    s['att_sp'] = attitude_setpoint_series(g('fmu/out/vehicle_attitude_setpoint'))
     for topic in ('pad/pose', 'mocap/Landing_Site/pose'):
         if g(topic):
             s['pad_att'] = pose_attitude_series(g(topic))

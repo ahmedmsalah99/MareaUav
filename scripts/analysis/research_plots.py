@@ -161,18 +161,15 @@ def velocity_tracking(s, out_dir):
     return _tracking(s, out_dir, 'velocity_tracking', ['vx', 'vy', 'vz'], ['$v_x$', '$v_y$', '$v_z$'], 'm/s')
 
 
-def attitude_tracking(s, out_dir):
-    """Roll/pitch/yaw: PX4 attitude setpoint vs estimate (needs vehicle_attitude_setpoint)."""
-    od, asp = s.get('odom'), s.get('att_sp')
+def attitude(s, out_dir):
+    """Drone roll/pitch/yaw (PX4 estimate, from vehicle_odometry) [deg]."""
+    od = s.get('odom')
     if od is None:
         return None
     s2 = dict(s)
-    deg = {k: np.degrees(v) if k in ('roll', 'pitch', 'yaw') else v for k, v in od.items()}
-    s2['_att'] = deg
-    if asp is not None:
-        s2['_att_sp'] = {k: np.degrees(v) if k in ('roll', 'pitch', 'yaw') else v for k, v in asp.items()}
-    return _tracking(s2, out_dir, 'attitude_tracking', ['roll', 'pitch', 'yaw'], ['roll', 'pitch', 'yaw'],
-                     'deg', est_key='_att', sp_key='_att_sp')
+    s2['_att'] = {k: np.degrees(v) if k in ('roll', 'pitch', 'yaw') else v for k, v in od.items()}
+    return _tracking(s2, out_dir, 'attitude', ['roll', 'pitch', 'yaw'], ['roll', 'pitch', 'yaw'],
+                     'deg', est_key='_att', sp_key='_none')
 
 
 def tracking_error(s, out_dir):
@@ -385,5 +382,5 @@ def link_quality(s, out_dir):
 
 
 ALL = [trajectory_3d, position_tracking, position_tracking_landing, velocity_tracking,
-       attitude_tracking, tracking_error, vision_quality, height_sources, pad_motion,
+       attitude, tracking_error, vision_quality, height_sources, pad_motion,
        heave_prediction, spa_prediction, relative_motion, link_quality]

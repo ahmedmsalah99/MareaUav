@@ -34,7 +34,7 @@ NS = '/splash'
 # Topics recorded in every mode (relative to NS).
 _COMMON = [
     # PX4
-    'fmu/out/vehicle_odometry', 'fmu/out/vehicle_status_v1', 'fmu/out/vehicle_attitude_setpoint',
+    'fmu/out/vehicle_odometry', 'fmu/out/vehicle_status_v1',
     'fmu/out/estimator_status_flags', 'fmu/out/vehicle_land_detected',
     'fmu/out/manual_control_setpoint', 'fmu/out/battery_status', 'fmu/out/sensor_combined',
     'fmu/in/trajectory_setpoint', 'fmu/in/offboard_control_mode', 'fmu/in/vehicle_command',

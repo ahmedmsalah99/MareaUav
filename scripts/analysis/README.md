@@ -60,7 +60,7 @@ on the time plots and on the path.
 | `trajectory_3d.pdf` | top view + 3-D path: PX4 estimate, setpoint, pad truth, numbered events |
 | `position_tracking.pdf` / `position_tracking_landing.pdf` | x, y, z setpoint vs estimate, whole flight / zoom on the landing |
 | `velocity_tracking.pdf` | v_x, v_y, v_z setpoint vs estimate |
-| `attitude_tracking.pdf` | roll, pitch, yaw: PX4 attitude setpoint vs estimate [deg] |
+| `attitude.pdf` | drone roll, pitch, yaw (PX4 estimate) [deg] |
 | `tracking_error.pdf` | horizontal / vertical tracking error over time and RMS per landing state |
 | `vision_quality.pdf` | number of detected tags, horizontal and vertical drone-pad distance from vision vs truth |
 | `height_sources.pdf` | height above the pad: camera, sonar (valid), truth, camera/sonar handover height |
@@ -72,9 +72,7 @@ on the time plots and on the path.
 | `compare_vs_sea_state.pdf` | (compare_runs) touchdown error, relative v_z, landing time, COMP tracking vs pad heave std |
 
 They need these recorded topics (all in `recording.launch.py`): `fmu/out/vehicle_odometry`,
-`fmu/in/trajectory_setpoint`, `fmu/out/vehicle_attitude_setpoint` (**add it to PX4's
-`dds_topics.yaml` publications and reflash**, type `px4_msgs::msg::VehicleAttitudeSetpoint`),
-`platform_center/n_tags` (AprilTag node), the heave/SPA topics and, for truth, the mocap poses.
+`fmu/in/trajectory_setpoint`, `platform_center/n_tags` (AprilTag node), the heave/SPA topics and, for truth, the mocap poses.
 A figure whose data is missing is skipped.
 
 Extra metrics: `pad_heave_std_m`, `pad_roll_std_deg`, `pad_pitch_std_deg`, `pad_heave_peak_hz`
