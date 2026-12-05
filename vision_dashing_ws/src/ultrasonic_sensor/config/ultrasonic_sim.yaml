@@ -1,5 +1,7 @@
-# Ultrasonic node, simulation (Gazebo ray sensor: 0.02-0.83 m in iris.sdf.jinja).
+# Ultrasonic node, simulation. The Gazebo ray sensor sees 0.02-0.83 m (iris.sdf.jinja),
+# but we keep only the real HC-SR04's valid window (as config/ultrasonic.yaml, bench
+# test), so the sim exercises the same sonar coverage and camera/sonar handover.
 /**/Basic_kalman_filter_for_ultra_Sensor:
   ros__parameters:
-    min_range_m: 0.02
-    max_range_m: 0.83
+    min_range_m: 0.21
+    max_range_m: 0.38
