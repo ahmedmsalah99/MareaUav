@@ -86,7 +86,8 @@ MoCapBoundariesHandler::MoCapBoundariesHandler(std::string agent_name) : Node("m
             _armed = (msg_vs->arming_state == px4_msgs::msg::VehicleStatus::ARMING_STATE_ARMED);
           });
   // This node sends the LAND itself (the lab's offboard bridge used to, on out_of_mocap).
-  _vehicle_command_pub = this->create_publisher<px4_msgs::msg::VehicleCommand>("/" + _agent_name + "/fmu/in/vehicle_command", 10);
+  // MareaUav: best effort, like every other vehicle_command publisher (repeated every 0.5 s anyway).
+  _vehicle_command_pub = this->create_publisher<px4_msgs::msg::VehicleCommand>("/" + _agent_name + "/fmu/in/vehicle_command", rclcpp::QoS(rclcpp::KeepLast(10)).best_effort());
   _last_odom_time = this->now();
   _last_land_cmd_time = this->now();
   _stale_timeout = this->declare_parameter<double>("stale_timeout_s");

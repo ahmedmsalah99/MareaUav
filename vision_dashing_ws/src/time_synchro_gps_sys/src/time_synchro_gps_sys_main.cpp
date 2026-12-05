@@ -163,7 +163,8 @@ int main(int argc, char ** argv)
                   vehicle_cmd_ack_received = true;
                 });
 
-  auto vehicle_command_pub = node->create_publisher<px4_msgs::msg::VehicleCommand>("/" + agent_name + "/fmu/in/vehicle_command", 10);
+  // Best effort, like every other vehicle_command publisher (the command is repeated until acked).
+  auto vehicle_command_pub = node->create_publisher<px4_msgs::msg::VehicleCommand>("/" + agent_name + "/fmu/in/vehicle_command", rclcpp::QoS(rclcpp::KeepLast(10)).best_effort());
 
   rclcpp::executors::SingleThreadedExecutor executor;
   executor.add_node(node);
