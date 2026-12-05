@@ -190,3 +190,41 @@ real
 
 
 The other terminals don't change wrt SITL (1. does not exist in this kind of tests)
+
+## Mocap lab on the Pi (real drone)
+
+### Environment
+In every terminal on the Pi, from the workspace (no absolute paths needed, it finds itself):
+```bash
+cd vision_dashing_ws
+source mocap_environment.sh      # ROS 2 + workspace, M2M_MODE=1 (mocap)
+ros2 launch load_nodes ros2_mocap.launch.py mission_list:=list_mocap_home.txt
+```
+`mocap_optitrack` starts only after `time_synchro_gps_sys` has set the clock from GPS
+and exited, plus `mocap_after_gps_sync_s` (default 2 s): it needs a GPS fix.
+
+### Letting the GPS sync set the clock (once, and after rebuilding it)
+`time_synchro_gps_sys` sets the Pi clock with `clock_settime`, which needs the
+`cap_sys_time` capability (instead of running it with sudo). A program with a
+capability ignores `LD_LIBRARY_PATH`, so the ROS libraries it uses must also be
+registered with the system loader. `pi_time_sync_setup.sh` does both:
+```bash
+cd vision_dashing_ws
+./pi_time_sync_setup.sh          # asks for the sudo password
+```
+Run it again after every `colcon build` of `time_synchro_gps_sys` (the rebuilt binary
+loses the capability) or of `px4_msgs`.
+
+What it does, if you prefer it by hand:
+1. Writes the library folders to `/etc/ld.so.conf.d/ros2_marea.conf` (one path per line):
+   ```
+   /opt/ros/humble/lib
+   /opt/ros/humble/lib/aarch64-linux-gnu
+   <workspace>/install/px4_msgs/lib
+   ```
+   (`<workspace>` = the full path of `vision_dashing_ws`, e.g. `/home/pi/MareaUav/vision_dashing_ws`.)
+2. Applies it: `sudo ldconfig`
+3. Gives the node the capability:
+   `sudo setcap cap_sys_time+ep install/time_synchro_gps_sys/lib/time_synchro_gps_sys/time_synchro_gps_sys_main`
+4. Checks: `getcap <that binary>` shows `cap_sys_time=ep`, and
+   `env -u LD_LIBRARY_PATH ldd <that binary> | grep "not found"` prints nothing.
