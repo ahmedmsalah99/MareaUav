@@ -4,8 +4,9 @@ from launch import LaunchDescription
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.actions import GroupAction, IncludeLaunchDescription
 from launch.actions import (DeclareLaunchArgument, ExecuteProcess,
-                            SetEnvironmentVariable)
+                            RegisterEventHandler, SetEnvironmentVariable, TimerAction)
 from launch.conditions import IfCondition
+from launch.event_handlers import OnProcessExit
 from launch.substitutions import LaunchConfiguration
 
 from launch_ros.actions import Node, PushRosNamespace
@@ -39,6 +40,10 @@ def generate_launch_description():
                                           'take off, go to the point, land back at the take-off point)'),
         DeclareLaunchArgument('start_optitrack', default_value='true',
                               description='Start mocap_optitrack (OptiTrack NatNet client) here'),
+        DeclareLaunchArgument('mocap_after_gps_sync_s', default_value='2.0',
+                              description='mocap_optitrack starts this many seconds after '
+                                          'time_synchro_gps_sys has set the clock and exited, so its '
+                                          'Motive-to-Pi time offset is learned on the final clock'),
         DeclareLaunchArgument('start_camera', default_value='true',
                               description='Start the Pi camera driver (v4l2_camera)'),
         DeclareLaunchArgument('video_device', default_value='/dev/video0',
@@ -163,6 +168,16 @@ def generate_launch_description():
         arguments=['splash'],   # agent name = our namespace: its topics are /splash/fmu/... directly
     )
 
+    # mocap_optitrack learns the Motive-to-Pi clock offset from its first samples and
+    # never lets it grow, so if the GPS sync moves the Pi clock forward afterwards, every
+    # pose stamp lags by the jump and PX4 drops all vision. So start it only once the
+    # GPS sync has finished (clock set, global origin acked), plus a small margin.
+    # Note: no GPS fix -> the sync never finishes -> mocap never starts.
+    optitrack_after_sync = RegisterEventHandler(OnProcessExit(
+        target_action=gps_sync_node,
+        on_exit=[TimerAction(period=LaunchConfiguration('mocap_after_gps_sync_s'),
+                             actions=[optitrack])]))
+
     # Lab boundary check (mocap_boundaries_check): on a breach (drone within 5 cm of a
     # wall/ceiling, outside the lab polygon, or no position while armed) it sends PX4 LAND
     # and flags out_of_mocap on /mocap_boundaries/input_setpoint, which px4_bridge also
@@ -189,14 +204,14 @@ def generate_launch_description():
     return LaunchDescription(args + [GroupAction([PushRosNamespace('splash'),
         SetEnvironmentVariable(name='M2M_MODE', value='1'),
         agent,
-        optitrack,
+        optitrack_after_sync,   # mocap_optitrack, started after gps_sync_node exits
         camera,
         camera_compress,
         px4_bridge_node,
         ultrasonic_node,
-        payload_node,
+        # payload_node,   # disabled: not used in our experiments (CPU on the Pi)
         apriltag_node,
-        rescue_node,
+        # rescue_node,   # disabled: not used in our experiments (CPU on the Pi)
         safety_node,
         exec_node,
         autom_node,
