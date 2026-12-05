@@ -139,8 +139,9 @@ private:
 
             _lander.setSeaState(*_seaState);
 
-            // passing the desired yaw before landing
-            _lander.setYaw(_actualTask->yaw);
+            // Yaw until the lander aligns to the pad: the heading the landing started with
+            // (the task yaw was the bearing to the target, a needless turn). Commanded = -measured.
+            _lander.setYaw(-_yawin);
       			//here, we can divide the function run() to obtain the actual state of the machine
 
             _lander.run();

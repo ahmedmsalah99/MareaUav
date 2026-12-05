@@ -19,8 +19,18 @@ private:
      * @details It sends the command with the desired position
      */
 
+    /**
+     * Yaw of the drone when the move started: kept for the whole move (like TakeOff),
+     * so flying to a point never turns the drone. The landing aligns to the pad itself.
+     */
+    double _yawin;
+
     void move()
     {
+        if (_newTask) {
+            _yawin = _state->getYawFromQuat();
+            _newTask = false;
+        }
         _comm->setType(MavState::type::POSITION);
         double alpha = _actualTask->params[0];
         *(this->_comm) = calculatePositionInterm(alpha,*_actualTask,*_state);
@@ -74,9 +84,10 @@ private:
         //     comm.setY(state.getY() + (float)incrementVect[1]);
         //     comm.setZ(state.getZ() + (float)incrementVect[2]);
         // }
-        comm.setYaw((float)target.yaw);
-
-        Eigen::Quaterniond q_interm = yawToQuaternion((float)target.yaw);
+        // Hold the yaw the move started with (target.yaw used to point the nose at the
+        // target, e.g. towards the pad: a needless turn, undone again by the landing).
+        // Commanded yaw = -measured yaw (bridge_node flips the sign; see Lander.cpp setYaw(-yaw_plat)).
+        Eigen::Quaterniond q_interm = yawToQuaternion(-_yawin);
 
         comm.setOrientation(q_interm);
         // std::cout << fabs(dist) << std::endl;
