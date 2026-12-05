@@ -31,6 +31,7 @@ STAMP = re.compile(r'_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}$')
 
 # Columns of the LaTeX summary table: (metric, header, format).
 TABLE = [
+    ('pad_heave_std_m', 'Pad heave std [cm]', 'cm'),
     ('landed', 'Success [\\%]', '{:.0f}'),
     ('landing_time_s', 'Landing time [s]', '{:.1f}'),
     ('touch_xy_error_m', 'Touchdown $|e_{xy}|$ [cm]', 'cm'),
@@ -128,6 +129,24 @@ def main():
         fig.savefig(os.path.join(a.out, f'compare_{key}.pdf'))
         plt.close(fig)
 
+    # Performance against the disturbance (sea state): one point per run, one colour per condition.
+    pairs = [('touch_xy_error_m', 'Touchdown $|e_{xy}|$ [cm]', 100), ('touch_rel_vz_mps', 'Relative $v_z$ at contact [m/s]', 1),
+             ('landing_time_s', 'Landing time [s]', 1), ('track_z_rms_comp_m', 'COMP height tracking RMS [cm]', 100)]
+    xs = {g: np.array([r.get('pad_heave_std_m', np.nan) for r in by[g]], float) * 100 for g in groups}
+    if any(np.any(np.isfinite(v)) for v in xs.values()):
+        fig, axes = plt.subplots(2, 2, figsize=(plots.W, plots.W * 0.62))
+        for ax, (key, label, k) in zip(axes.flat, pairs):
+            for i, g in enumerate(groups):
+                y = np.array([r.get(key, np.nan) for r in by[g]], float) * k
+                ax.plot(xs[g], y, 'os^Dv'[i % 5], ms=4, alpha=0.85, label=g)
+            ax.set_ylabel(label, fontsize=8)
+        for ax in axes[-1]:
+            ax.set_xlabel('pad heave std [cm]')
+        axes[0, 0].legend(fontsize=7)
+        fig.tight_layout()
+        fig.savefig(os.path.join(a.out, 'compare_vs_sea_state.pdf'))
+        plt.close(fig)
+
     # Touchdown positions of all runs on one pad-centred plot, one colour per condition.
     pts = {g: ([r.get('touch_dx_m', np.nan) for r in by[g]], [r.get('touch_dy_m', np.nan) for r in by[g]]) for g in groups}
     if any(np.any(~np.isnan(np.asarray(dx, float))) for dx, _ in pts.values()):
@@ -136,7 +155,7 @@ def main():
         fig.savefig(os.path.join(a.out, 'compare_touchdown.pdf'))
         plt.close(fig)
 
-    print(f'{len(runs)} runs in {len(groups)} groups -> {a.out}/ (all_runs.csv, summary_table.tex, compare_*.pdf incl. compare_touchdown.pdf)')
+    print(f'{len(runs)} runs in {len(groups)} groups -> {a.out}/ (all_runs.csv, summary_table.tex, compare_*.pdf incl. compare_touchdown.pdf, compare_vs_sea_state.pdf)')
 
 
 if __name__ == '__main__':

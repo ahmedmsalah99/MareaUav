@@ -82,6 +82,77 @@ def scalar_series(msgs, field='data'):
     return {'t': a[:, 0], 'v': a[:, 1]}
 
 
+def ned_to_enu(a):
+    """[n, e, d] arrays -> (x east, y north, z up)."""
+    return a[:, 1], a[:, 0], -a[:, 2]
+
+
+def quat_to_euler(q):
+    """q = [[w, x, y, z], ...] (PX4: body FRD -> NED) -> roll, pitch, yaw [rad]."""
+    q = np.asarray(q, dtype=float).reshape(-1, 4)
+    w, x, y, z = q[:, 0], q[:, 1], q[:, 2], q[:, 3]
+    roll = np.arctan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y))
+    pitch = np.arcsin(np.clip(2 * (w * y - z * x), -1, 1))
+    yaw = np.arctan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
+    return roll, pitch, yaw
+
+
+def mocap_quat_to_px4(o):
+    """mocap_optitrack orientation -> PX4 body FRD -> NED quaternion (as mocap_px4_bridge)."""
+    return (o.w, -o.z, -o.x, o.y)
+
+
+def px4_odometry_series(msgs):
+    """fmu/out/vehicle_odometry (NED) -> ENU position/velocity + roll/pitch/yaw (PX4 convention)."""
+    if not msgs:
+        return None
+    t = np.array([tt for tt, _ in msgs])
+    pos = np.array([m.position for _, m in msgs], dtype=float)
+    vel = np.array([m.velocity for _, m in msgs], dtype=float)
+    out = {'t': t}
+    out['x'], out['y'], out['z'] = ned_to_enu(pos)
+    out['vx'], out['vy'], out['vz'] = ned_to_enu(vel)
+    out['roll'], out['pitch'], out['yaw'] = quat_to_euler([m.q for _, m in msgs])
+    return out
+
+
+def setpoint_series(msgs):
+    """fmu/in/trajectory_setpoint (NED; NaN = not controlled) -> ENU position/velocity + yaw."""
+    if not msgs:
+        return None
+    t = np.array([tt for tt, _ in msgs])
+    pos = np.array([m.position for _, m in msgs], dtype=float)
+    vel = np.array([m.velocity for _, m in msgs], dtype=float)
+    out = {'t': t, 'yaw': np.array([m.yaw for _, m in msgs], dtype=float)}
+    out['x'], out['y'], out['z'] = ned_to_enu(pos)
+    out['vx'], out['vy'], out['vz'] = ned_to_enu(vel)
+    return out
+
+
+def attitude_setpoint_series(msgs):
+    """fmu/out/vehicle_attitude_setpoint -> roll/pitch/yaw setpoint [rad] and thrust (normalised)."""
+    if not msgs:
+        return None
+    t = np.array([tt for tt, _ in msgs])
+    r, p, y = quat_to_euler([m.q_d for _, m in msgs])
+    thr = np.array([-m.thrust_body[2] for _, m in msgs], dtype=float)
+    return {'t': t, 'roll': r, 'pitch': p, 'yaw': y, 'thrust': thr}
+
+
+def pose_attitude_series(msgs):
+    """mocap pose -> roll/pitch/yaw [rad] in the PX4 convention (pad or drone truth)."""
+    if not msgs:
+        return None
+    t = np.array([tt for tt, _ in msgs])
+    r, p, y = quat_to_euler([mocap_quat_to_px4(m.pose.orientation) for _, m in msgs])
+    return {'t': t, 'roll': r, 'pitch': p, 'yaw': y}
+
+
+def vector3_series(msgs):
+    a = _arr([(t, m.vector.x, m.vector.y, m.vector.z) for t, m in msgs], 4)
+    return {'t': a[:, 0], 'x': a[:, 1], 'y': a[:, 2], 'z': a[:, 3]}
+
+
 def build(bag):
     """bag: {topic: [(t, msg)]} -> dict of series (missing topics are left out)."""
     g = lambda name: bag.get(NS + '/' + name, [])
@@ -117,6 +188,22 @@ def build(bag):
     for name in ('heave/position', 'heave/velocity', 'heave/prediction_position', 'heave/prediction_velocity'):
         if g(name):
             s[name] = scalar_series(g(name))
+    # PX4 estimate and commands (full state), vision quality, pad attitude, SPA.
+    s['odom'] = px4_odometry_series(g('fmu/out/vehicle_odometry'))
+    s['sp'] = setpoint_series(g('fmu/in/trajectory_setpoint'))
+    s['att_sp'] = attitude_setpoint_series(g('fmu/out/vehicle_attitude_setpoint'))
+    for topic in ('pad/pose', 'mocap/Landing_Site/pose'):
+        if g(topic):
+            s['pad_att'] = pose_attitude_series(g(topic))
+            break
+    if g('platform_center/n_tags'):
+        s['n_tags'] = scalar_series(g('platform_center/n_tags'))
+    for name in ('spa/estimate', 'spa/prediction'):
+        if g(name):
+            s[name] = vector3_series(g(name))
+    if g('spa/prediction_horizon'):
+        s['spa/prediction_horizon'] = scalar_series(g('spa/prediction_horizon'))
+    s = {k: v for k, v in s.items() if v is not None}
     if g('mocap_boundaries/input_setpoint'):
         s['breach'] = {'t': np.array([t for t, m in g('mocap_boundaries/input_setpoint') if m.out_of_mocap])}
     return s

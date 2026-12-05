@@ -31,6 +31,7 @@ AprilTag2Node::AprilTag2Node() : Node("apriltag2", rclcpp::NodeOptions().use_int
 		std::bind(&AprilTag2Node::getDroneOdometry, this, std::placeholders::_1));
 	pub_platformCenter = this->create_publisher<geometry_msgs::msg::TransformStamped>("platform_center",1);
 	pub_platformCenter_gt = this->create_publisher<geometry_msgs::msg::TransformStamped>("platform_center_gt",1);
+	pub_n_tags = this->create_publisher<std_msgs::msg::Int32>("platform_center/n_tags", 10);
 
 	declare_parameter<std::string>("family", "36h11");
 	declare_parameter<double>("size", 2.0);
@@ -203,6 +204,11 @@ void AprilTag2Node::onImage(const sensor_msgs::msg::CompressedImage::SharedPtr m
 	if(zarray_size(detections) > 0 && msg_detections.detections.size() > 0) {
 		publish_data_center( msg_detections,tfs );
 	}
+
+	// Number of pad tags used for the estimate in this frame (0 = pad not seen).
+	std_msgs::msg::Int32 n_tags_msg;
+	n_tags_msg.data = static_cast<int>(msg_detections.detections.size());
+	pub_n_tags->publish(n_tags_msg);
 
 
 	apriltag_detections_destroy(detections);

@@ -267,4 +267,57 @@ def run_metrics(s):
     m['sonar_compared_samples'] = float(len(sm['sonar'])) if sm and 'sonar' in sm else 0.0
     m['sonar_scale'], m['sonar_offset_m'], m['sonar_noise_std_m'] = sonar_fit(sm)
     m.update(sonar_timing(s))
+    m.update(disturbance_and_tracking(s))
     return m
+
+
+def disturbance_and_tracking(s):
+    """Sea state (pad motion), position tracking, vision quality and prediction accuracy."""
+    out = {}
+    pad, pa = s.get('pad'), s.get('pad_att')
+    out['pad_heave_std_m'] = float(np.nanstd(pad['z'])) if pad is not None else NAN
+    out['pad_roll_std_deg'] = float(np.degrees(np.nanstd(pa['roll']))) if pa is not None else NAN
+    out['pad_pitch_std_deg'] = float(np.degrees(np.nanstd(pa['pitch']))) if pa is not None else NAN
+    out['pad_heave_peak_hz'] = NAN
+    if pad is not None and len(pad['t']) > 64:
+        z = pad['z'] - np.nanmean(pad['z'])
+        fs = len(pad['t']) / (pad['t'][-1] - pad['t'][0])
+        spec = np.abs(np.fft.rfft(np.nan_to_num(z))) ** 2
+        f = np.fft.rfftfreq(len(z), 1 / fs)
+        out['pad_heave_peak_hz'] = float(f[1:][np.argmax(spec[1:])])
+
+    od, sp = s.get('odom'), s.get('sp')
+    segs = state_segments(s.get('diag'))
+    for tag, names in (('all', None), ('comp', ('COMP',)), ('hold', ('HOLD',))):
+        out[f'track_xy_rms_{tag}_m'] = out[f'track_z_rms_{tag}_m'] = NAN
+        if od is None or sp is None or not len(sp['t']):
+            continue
+        t = sp['t']
+        mask = np.ones_like(t, bool) if names is None else np.zeros_like(t, bool)
+        if names is not None:
+            for n, b, e in segs:
+                if n in names:
+                    mask |= (t >= b) & (t <= e)
+        if mask.sum() < 3:
+            continue
+        exy = np.hypot(sp['x'] - interp(od, 'x', t), sp['y'] - interp(od, 'y', t))[mask]
+        ez = (sp['z'] - interp(od, 'z', t))[mask]
+        out[f'track_xy_rms_{tag}_m'] = float(np.sqrt(np.nanmean(exy ** 2)))
+        out[f'track_z_rms_{tag}_m'] = float(np.sqrt(np.nanmean(ez ** 2)))
+
+    nt = s.get('n_tags')
+    out['tags_mean'] = float(np.mean(nt['v'])) if nt is not None and len(nt['t']) else NAN
+    out['pad_seen_fraction'] = float(np.mean(nt['v'] > 0)) if nt is not None and len(nt['t']) else NAN
+
+    hp, pr = s.get('heave/position'), s.get('heave/prediction_position')
+    out['heave_est_rms_m'] = out['heave_pred_rms_m'] = NAN
+    if pad is not None and hp is not None and len(hp['t']):
+        truth = {'t': pad['t'], 'v': pad['z'] - np.nanmean(pad['z'])}
+        e = hp['v'] - interp(truth, 'v', hp['t'])
+        out['heave_est_rms_m'] = float(np.sqrt(np.nanmean(e ** 2)))
+        if pr is not None and len(pr['t']):
+            hz = s.get('spa/prediction_horizon')
+            h = float(np.nanmedian(hz['v'])) if hz is not None and len(hz['t']) else 0.0
+            e = pr['v'] - interp(truth, 'v', pr['t'] + h)
+            out['heave_pred_rms_m'] = float(np.sqrt(np.nanmean(e ** 2)))
+    return out

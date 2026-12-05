@@ -10,6 +10,7 @@
 #include <apriltag_msgs/msg/april_tag_detection.hpp>
 #include <apriltag_msgs/msg/april_tag_detection_array.hpp>
 #include <tf2_msgs/msg/tf_message.hpp>
+#include <std_msgs/msg/int32.hpp>
 // apriltag
 #include <apriltag.h>
 #include <apriltag_pose.h>
@@ -118,6 +119,7 @@ private:
 
 	rclcpp::Publisher<geometry_msgs::msg::TransformStamped>::SharedPtr pub_platformCenter;
 	rclcpp::Publisher<geometry_msgs::msg::TransformStamped>::SharedPtr pub_platformCenter_gt;
+	rclcpp::Publisher<std_msgs::msg::Int32>::SharedPtr pub_n_tags;   // pad tags used in each frame (analysis)
 
 	// Per-tag platform-center estimate (the same tagTransform computed for each
 	// individual detection, before the multi-tag weighted average) — published
