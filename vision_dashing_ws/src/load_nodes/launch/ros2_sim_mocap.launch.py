@@ -15,7 +15,7 @@ from launch.actions import SetEnvironmentVariable
 #     poses of every model on /mocap/<model>/pose (Gazebo must ALSO run with M2M_MODE=3:
 #     export it in the terminal that starts `make px4_sitl gazebo-classic_...`)
 #   - mocap_px4_bridge (lab package) feeds PX4 external vision, mocap_pad_bridge the
-#     pad sea-state topics, time_synchro_gps_sys PX4's global origin
+#     pad sea-state topics (time_synchro_gps_sys is not started in sim)
 #   - do NOT play the boat bag: the pad's nav_filter/IMU come from mocap_pad_bridge
 #   - PX4 must fuse vision instead of GPS: see load_nodes/px4/mocap_ekf2.params
 def generate_launch_description():
@@ -209,7 +209,7 @@ def generate_launch_description():
         heave_node,
         mocap_px4_bridge_node,
         mocap_pad_bridge_node,
-        gps_sync_node,
+        # gps_sync_node,   # not needed in sim: no real clock or GPS to sync
         boundaries_node,
         IncludeLaunchDescription(PythonLaunchDescriptionSource(   # bag recording (record:=false to skip)
             os.path.join(get_package_share_directory('load_nodes'), 'launch', 'recording.launch.py'))),
