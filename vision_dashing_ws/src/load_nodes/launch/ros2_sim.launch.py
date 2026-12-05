@@ -137,9 +137,9 @@ def generate_launch_description():
         bridge_launch,
         px4_bridge_node,
         ultrasonic_node,
-        payload_node,
+        # payload_node,   # disabled: not used in our experiments (CPU on the Pi)
         apriltag_node,
-        rescue_node,
+        # rescue_node,   # disabled: not used in our experiments (CPU on the Pi)
         safety_node,
         exec_node,
         autom_node,
