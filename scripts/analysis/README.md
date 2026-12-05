@@ -50,7 +50,9 @@ python3 scripts/analysis/compare_runs.py ~/marea_bags -o ~/thesis/figures
 | `compare_*.pdf` | box plots per condition (compare_runs.py) |
 | `compare_touchdown.pdf` | all runs' touchdown points on one pad-centred plot, one colour per condition, x = mean |
 
-#### Research figures (`research_plots.py`, also made by `analyze_run.py`)
+#### Research figures (`research_plots.py`)
+Made by the same `analyze_run.py` command (no separate script); all figures, old and new,
+share one research style.
 Colour-blind-safe palette with distinct line styles (readable in black and white),
 landing states shaded, mission events numbered 1..n (start, HOLD, COMP, GO, touchdown)
 on the time plots and on the path.
@@ -77,8 +79,16 @@ A figure whose data is missing is skipped.
 
 Extra metrics: `pad_heave_std_m`, `pad_roll_std_deg`, `pad_pitch_std_deg`, `pad_heave_peak_hz`
 (sea state), `track_xy/z_rms_{all,comp,hold}_m` (setpoint tracking), `tags_mean`,
-`pad_seen_fraction`, `heave_est_rms_m`, `heave_pred_rms_m`. The LaTeX table also shows the
-pad heave std per condition.
+`pad_seen_fraction`, `heave_est_rms_m`, `heave_pred_rms_m`, and for SPA (pad roll/pitch)
+`spa_{roll,pitch}_{est,pred}_{rms,max}_deg` (prediction compared with the truth at
+t + `spa_horizon_s`). The LaTeX table also shows the pad heave std per condition.
+
+#### Multi-run statistics (`compare_runs.py`)
+* `stats_by_condition.csv`: n, mean, std, median, min, max of **every** numeric metric,
+  per condition and over all runs.
+* `stats_table.tex`: the same for the main metrics (landing time, touchdown error, relative
+  v_z, COMP tracking, vision, sonar, heave and SPA prediction, sea state), as a `booktabs`
+  table: Mean ± SD, Median, Min, Max per condition (`\usepackage{booktabs}`).
 
 `summary_table.tex` is a `booktabs` table (mean ± std per condition): add
 `\usepackage{booktabs}` and `\input{summary_table.tex}`.

@@ -16,14 +16,7 @@ import plots
 from metrics import detect_touchdown, first_time, state_segments
 from series import interp
 
-W = plots.W
-OKABE = ['#0072B2', '#D55E00', '#009E73', '#CC79A7', '#E69F00', '#56B4E9', '#000000', '#F0E442']
-EST = dict(color=OKABE[0], lw=1.2)                 # estimate
-SP = dict(color=OKABE[1], lw=1.0, ls='--')          # setpoint / command
-TRUTH = dict(color='k', lw=1.0, ls='-')             # ground truth
-PAD = dict(color=OKABE[2], lw=1.1, ls='-.')         # pad
-plt.rcParams.update({'axes.prop_cycle': plt.cycler(color=OKABE), 'lines.linewidth': 1.1,
-                     'axes.spines.top': False, 'axes.spines.right': False})
+W, OKABE, EST, SP, TRUTH, PAD = plots.W, plots.OKABE, plots.EST, plots.SP, plots.TRUTH, plots.PAD
 
 
 # --------------------------------------------------------------------------- helpers
@@ -316,23 +309,46 @@ def heave_prediction(s, out_dir):
 
 
 def spa_prediction(s, out_dir):
-    """Pad roll/pitch: SPA estimate and prediction vs truth."""
+    """Pad roll/pitch: SPA estimate and prediction vs truth (left), and their errors (right);
+    the prediction is compared with the truth at t + horizon."""
     est, pa = s.get('spa/estimate'), s.get('pad_att')
     if est is None:
         return None
     pr = s.get('spa/prediction')
+    h = spa_horizon(s)
     t0 = plots._t0(s)
-    fig, axes = plt.subplots(2, 1, figsize=(W, 3.4), sharex=True)
-    for ax, k, tk in zip(axes, ('x', 'y'), ('roll', 'pitch')):
+    fig, axes = plt.subplots(2, 2 if pa is not None else 1, figsize=(W, 3.6), sharex=True, squeeze=False,
+                             gridspec_kw={'width_ratios': [1.6, 1]} if pa is not None else None)
+    for row, (k, tk) in enumerate((('x', 'roll'), ('y', 'pitch'))):
+        ax = axes[row, 0]
         if pa is not None:
             ax.plot(pa['t'] - t0, np.degrees(pa[tk]), label='Truth', **TRUTH)
         ax.plot(est['t'] - t0, np.degrees(est[k]), label='SPA estimate', **EST)
         if pr is not None:
-            ax.plot(pr['t'] - t0, np.degrees(pr[k]), label='SPA prediction', **SP)
+            ax.plot(pr['t'] - t0, np.degrees(pr[k]), label=f'SPA prediction (+{h:.2f} s)', **SP)
         ax.set_ylabel(f'pad {tk} [deg]')
-    axes[0].legend(ncol=3, fontsize=7); axes[-1].set_xlabel('time [s]')
+        if pa is not None:
+            ae = axes[row, 1]
+            tr = {'t': pa['t'], 'v': np.degrees(pa[tk])}
+            ae.plot(est['t'] - t0, np.degrees(est[k]) - interp(tr, 'v', est['t']), color=OKABE[0], lw=0.9,
+                    label='estimate')
+            if pr is not None:
+                ae.plot(pr['t'] - t0, np.degrees(pr[k]) - interp(tr, 'v', pr['t'] + h), color=OKABE[1],
+                        lw=0.9, ls='--', label='prediction')
+            ae.axhline(0, color='0.5', lw=0.6)
+            ae.set_ylabel(f'{tk} error [deg]')
+    axes[0, 0].legend(ncol=3, fontsize=6.5, loc='lower left', bbox_to_anchor=(0, 1.02))
+    if pa is not None:
+        axes[0, 1].legend(fontsize=6.5)
+        axes[-1, 1].set_xlabel('time [s]')
+    axes[-1, 0].set_xlabel('time [s]')
     fig.tight_layout()
     return plots._save(fig, out_dir, 'spa_prediction')
+
+
+def spa_horizon(s):
+    hz = s.get('spa/prediction_horizon')
+    return float(np.nanmedian(hz['v'])) if hz is not None and len(hz['t']) else 0.0
 
 
 def relative_motion(s, out_dir):

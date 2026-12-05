@@ -320,4 +320,22 @@ def disturbance_and_tracking(s):
             h = float(np.nanmedian(hz['v'])) if hz is not None and len(hz['t']) else 0.0
             e = pr['v'] - interp(truth, 'v', pr['t'] + h)
             out['heave_pred_rms_m'] = float(np.sqrt(np.nanmean(e ** 2)))
+
+    # SPA (pad roll/pitch): estimate vs truth, prediction vs truth at t + horizon [deg].
+    est, pr = s.get('spa/estimate'), s.get('spa/prediction')
+    hz = s.get('spa/prediction_horizon')
+    h = float(np.nanmedian(hz['v'])) if hz is not None and len(hz['t']) else 0.0
+    out['spa_horizon_s'] = h if est is not None else NAN
+    for ang, k in (('roll', 'x'), ('pitch', 'y')):
+        for kind, src, dt in (('est', est, 0.0), ('pred', pr, h)):
+            key = f'spa_{ang}_{kind}'
+            out[key + '_rms_deg'] = out[key + '_max_deg'] = NAN
+            if src is None or pa is None or not len(src['t']):
+                continue
+            tr = {'t': pa['t'], 'v': np.degrees(pa[ang])}
+            e = np.degrees(src[k]) - interp(tr, 'v', src['t'] + dt)
+            e = e[np.isfinite(e)]
+            if len(e):
+                out[key + '_rms_deg'] = float(np.sqrt(np.mean(e ** 2)))
+                out[key + '_max_deg'] = float(np.max(np.abs(e)))
     return out
