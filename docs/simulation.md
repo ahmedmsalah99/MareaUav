@@ -77,7 +77,7 @@ velocities and angular rates. Bags in `tarmem/`:
 
 | Bag | Sea state | Boat motion |
 |---|---|---|
-| `ulisse_rosbag2_holding_SS1_humble` | SS1 (calm) | as recorded, boat holding position |
+| `ulisse_rosbag2_holding_SS1_humble` | SS1 (calm) | as recorded (the boat moves, it is not holding position) |
 | `ulisse_rosbag2_holding_SS2_humble` | SS2 (rougher) | as recorded |
 | `ulisse_rosbag2_holding_SS2_humble_scaled` | SS2 | scaled: the boat no longer travels (surge/sway/yaw removed), heave amount changed |
 | `ulisse_rosbag2_holding_SS2_humble_scaled2` | SS2 | scaled again with other factors (heave amount changed) |
