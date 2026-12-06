@@ -68,19 +68,19 @@ running plain sim again.
 3. Terminal 2: `source vision_dashing_ws/sim_environment.sh`, then in `PX4-Autopilot`:
    `make px4_sitl gazebo-classic_iris__iris`
 4. Terminal 3: `source vision_dashing_ws/sim_environment.sh && ros2 launch load_nodes ros2_sim.launch.py`
-5. Terminal 4: the boat bag for the pad motion (see below), `ros2 bag play tarmem/<folder>`.
+5. Terminal 4: the boat bag for the pad motion (see below), `ros2 bag play tarmem/SImSeaStates/<bag>`.
 6. Terminal 5 (arm and switch to offboard): `python3 vision_dashing_ws/src/px4_bridge/scripts/offboard_arm.py`
 
 ### Boat bags (pad motion in plain sim)
 The pad replays a recorded boat (ULISSE) motion: `landingplat` integrates the bag's body
-velocities and angular rates. Bags in `tarmem/`:
+velocities and angular rates. Bags in `tarmem/SImSeaStates/`:
 
 | Bag | Sea state | Boat motion |
 |---|---|---|
 | `ulisse_rosbag2_holding_SS1_humble` | SS1 (calm) | as recorded (the boat moves, it is not holding position) |
 | `ulisse_rosbag2_holding_SS2_humble` | SS2 (rougher) | as recorded |
-| `ulisse_rosbag2_holding_SS2_humble_scaled` | SS2 | scaled: the boat no longer travels (surge/sway/yaw removed), heave amount changed |
-| `ulisse_rosbag2_holding_SS2_humble_scaled2` | SS2 | scaled again with other factors (heave amount changed) |
+| `ulisse_rosbag2_holding_SS2_humble_scaled` | SS2 | boat travels at 10 % of the recorded speed, heave x50 (after a +0.002 m/s bias fix), roll/pitch rates x2, yaw as recorded |
+| `ulisse_rosbag2_holding_SS2_humble_scaled2` | SS2 | as `_scaled` but heave x10 |
 
 #### How the bags were made
 Both scripts need the `rosbags` Python package (`pip install rosbags`), no ROS sourcing.
@@ -93,20 +93,21 @@ python3 scripts/convert_bag_jazzy_to_humble.py <jazzy_bag> <humble_bag>     # ou
 ```
 
 **Scaling** (`_scaled`, `_scaled2`): `scripts/scale_bag_rates.py` multiplies chosen motion
-fields of the boat messages and leaves everything else as recorded. Factor 0 removes a
-motion (0 on surge, sway and yaw rate = the boat stops travelling); the heave factor sets
-how much the pad goes up and down:
+fields of the boat messages and leaves everything else as recorded
+(`--list-fields` = dry run). `--bias-heave-vel` is added to the heave velocity before
+`--scale-heave-vel`, to cancel the recording's small constant offset that otherwise turns
+into a growing drift once scaled. The commands that made the current bags (factors recovered
+from the bags):
 ```bash
-python3 scripts/scale_bag_rates.py <input_bag> <output_bag> \
-    --scale-x-vel 0 --scale-y-vel 0 --scale-yaw-rate 0 \
-    --bias-heave-vel <b> --scale-heave-vel <k> \
-    [--scale-roll-rate <r>] [--scale-pitch-rate <p>]
-python3 scripts/scale_bag_rates.py <input_bag> --list-fields      # dry run: what would be scaled
+cd tarmem/SImSeaStates
+python3 ../../scripts/scale_bag_rates.py ulisse_rosbag2_holding_SS2_humble ulisse_rosbag2_holding_SS2_humble_scaled \
+    --scale-x-vel 0.1 --scale-y-vel 0.1 --bias-heave-vel 0.002 --scale-heave-vel 50 \
+    --scale-roll-rate 2 --scale-pitch-rate 2
+python3 ../../scripts/scale_bag_rates.py ulisse_rosbag2_holding_SS2_humble ulisse_rosbag2_holding_SS2_humble_scaled2 \
+    --scale-x-vel 0.1 --scale-y-vel 0.1 --bias-heave-vel 0.002 --scale-heave-vel 10 \
+    --scale-roll-rate 2 --scale-pitch-rate 2
 ```
-`--bias-heave-vel` is added to the heave velocity before `--scale-heave-vel`, to cancel a
-constant offset in the recording that otherwise turns into a growing drift once scaled.
-`_scaled` and `_scaled2` were made from `..._SS2_humble` with different factors; write the
-exact factors here when you make a new one, so the bag can be reproduced.
+When you make a new one, add its command here so it can be reproduced.
 
 To see the motion a bag really produces, run a sim with it and look at `pad_motion.pdf`
 (heave/roll/pitch std and peak frequency) from `analyze_run.py`.
