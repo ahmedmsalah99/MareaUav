@@ -50,11 +50,9 @@ def events(s):
 
 
 def _mark_events(ax, s, t0, y=None):
-    for label, t in events(s):
+    """Dotted lines at the mission events (no text: the phase shading and legend say it)."""
+    for _, t in events(s):
         ax.axvline(t - t0, color='0.35', lw=0.6, ls=':')
-        # inside the plot, along the line (the area above the plot holds the legend)
-        ax.annotate(label, (t - t0, 0.97), xycoords=('data', 'axes fraction'), fontsize=6,
-                    ha='right', va='top', rotation=90, color='0.2')
 
 
 def _landing_window(s, pre=5.0, post=2.0):
@@ -309,11 +307,11 @@ def heave_prediction(s, out_dir):
     if pr is not None:
         a1.plot(pr['t'] - t0, pr['v'], label=f'Prediction (+{horizon:.2f} s)', **SP)
         err = pr['v'] - interp(truth, 'v', pr['t'] + horizon)
-        a2.plot(pr['t'] - t0, err * 100, color=OKABE[1], lw=0.9, label='prediction')
+        a2.plot(pr['t'] - t0, err * 100, color=OKABE[1], lw=0.9, label='_nolegend_')
     a2.plot(hp['t'] - t0, (hp['v'] - interp(truth, 'v', hp['t'])) * 100, color=OKABE[0], lw=0.9,
-            label='estimate')
+            label='_nolegend_')
     a1.set_ylabel('heave [m]'); a1.legend(ncol=3, fontsize=7)
-    a2.set_ylabel('error [cm]'); a2.set_xlabel('time [s]'); a2.legend(fontsize=7)
+    a2.set_ylabel('error [cm]'); a2.set_xlabel('time [s]')
     for ax in (a1, a2):
         plots._shade_states(ax, s, t0)
     fig.tight_layout()
@@ -343,15 +341,15 @@ def spa_prediction(s, out_dir):
             ae = axes[row, 1]
             tr = {'t': pa['t'], 'v': np.degrees(pa[tk])}
             ae.plot(est['t'] - t0, np.degrees(est[k]) - interp(tr, 'v', est['t']), color=OKABE[0], lw=0.9,
-                    label='estimate')
+                    label='_nolegend_')
             if pr is not None:
                 ae.plot(pr['t'] - t0, np.degrees(pr[k]) - interp(tr, 'v', pr['t'] + h), color=OKABE[1],
-                        lw=0.9, ls='--', label='prediction')
+                        lw=0.9, ls='--', label='_nolegend_')
             ae.axhline(0, color='0.5', lw=0.6)
             ae.set_ylabel(f'{tk} error [deg]')
     axes[0, 0].legend(ncol=3, fontsize=6.5, loc='lower left', bbox_to_anchor=(0, 1.02))
     if pa is not None:
-        axes[0, 1].legend(fontsize=6.5)
+        pass
         axes[-1, 1].set_xlabel('time [s]')
     axes[-1, 0].set_xlabel('time [s]')
     fig.tight_layout()
