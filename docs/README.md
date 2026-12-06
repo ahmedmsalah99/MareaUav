@@ -2,10 +2,10 @@
 
 | Guide | What it covers |
 |---|---|
-| [pi_setup.md](pi_setup.md) | Raspberry Pi (and the PC): Ubuntu image, SSH, Wi-Fi, swap, ROS 2 Humble, dependencies, serial port, building, GPS clock |
+| [pi_setup.md](pi_setup.md) | Raspberry Pi: Ubuntu image, SSH/Tailscale, Wi-Fi, swap, ROS 2 Humble, libraries, shallow clone, serial port, camera, building, GPS clock |
 | [px4_setup.md](px4_setup.md) | Pixracer / PX4 v1.16.1: custom firmware (DDS topics, rate cap), SD-card `extras.txt`, parameters (mocap EKF, failsafes, RC), RAM limits, recovery |
 | [mocap_lab.md](mocap_lab.md) | Motive, the flight procedure in the lab, missions, pre-flight checks |
-| [simulation.md](simulation.md) | Building PX4 SITL + Gazebo Classic, plain sim and mocap sim, running a mission |
+| [simulation.md](simulation.md) | PC setup (ROS 2, PX4 SITL + Gazebo Classic, libraries, build), plain sim and mocap sim, boat bags |
 | [troubleshooting.md](troubleshooting.md) | Everything that went wrong so far, with the symptom, the cause and the fix |
 | [../scripts/analysis/README.md](../scripts/analysis/README.md) | Recording bags, analysing a run, comparing runs (figures, metrics, tables) |
 | [../vision_dashing_ws/src/common/lists/README.txt](../vision_dashing_ws/src/common/lists/README.txt) | Mission files |

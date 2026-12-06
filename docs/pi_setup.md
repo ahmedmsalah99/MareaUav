@@ -1,36 +1,30 @@
-# Raspberry Pi setup (Pi 3, Ubuntu 22.04, ROS 2 Humble)
+# Raspberry Pi setup (Pi 3B+, Ubuntu 22.04, ROS 2 Humble)
 
 The Pi runs the whole ROS 2 side in the lab: mocap client, bridges, AprilTag, sonar,
 guidance, the Micro XRCE-DDS Agent (link to PX4) and the bag recorder.
-Follow the steps **in order**: each one prepares the next. Steps marked **(PC too)** are
-the same on the development PC (Ubuntu 22.04).
+Follow the steps **in order**. (The development PC is set up in [simulation.md](simulation.md).)
 
 ## 1. Ubuntu image
 Flash **Ubuntu Server 22.04 LTS (64-bit)** with Raspberry Pi Imager. In the Imager's
-settings, before writing:
-* hostname `pi`, user `pi` (+ password);
-* your Wi-Fi network;
-* **enable SSH** (password login).
+settings, before writing: hostname `pi`, user `pi` (+ password), your Wi-Fi, **enable SSH**.
 
-So the Pi joins the network and accepts SSH on the first boot, no screen needed.
-
-## 2. SSH and finding the Pi
-On the Pi (first login with keyboard/screen if the Imager settings didn't apply):
+## 2. SSH: local service and Tailscale
+On the Pi (first login with keyboard and screen if needed):
 ```bash
 sudo apt update
 sudo apt install -y openssh-server avahi-daemon
-sudo systemctl enable --now ssh avahi-daemon     # ssh server + mDNS (makes pi.local work)
+sudo systemctl enable --now ssh avahi-daemon     # SSH server + mDNS name pi.local
 ```
-From the PC, on the same network:
-```bash
-ssh pi@pi.local          # or ssh pi@<ip>  (hostname -I on the Pi)
-```
-From another network: **Tailscale**, on the Pi once:
+**Use Tailscale to connect, even on the same network**: lab/university Wi-Fi and hotspots
+often isolate clients from each other, so `ssh pi@pi.local` or the local IP doesn't reach
+the Pi. On the Pi once:
 ```bash
 curl -fsSL https://tailscale.com/install.sh | sh
-sudo tailscale up        # open the printed link to add the Pi to your tailnet
+sudo tailscale up            # open the printed link and log in to your tailnet
+tailscale status             # the Pi's Tailscale IP (100.x.y.z) and name
 ```
-then `ssh pi@<tailscale name or 100.x IP>` from a PC in the same tailnet.
+From the PC (also in the tailnet): `ssh pi@<100.x.y.z or the Tailscale name>`.
+On a network without isolation, `ssh pi@pi.local` works too.
 
 ## 3. More Wi-Fi networks (netplan)
 Edit the netplan file (`ls /etc/netplan/`, e.g. `50-cloud-init.yaml`) and add networks under
@@ -48,101 +42,144 @@ network:
         "HomeWifi":
           password: "..."
 ```
-Apply **with `try` first** (it rolls back after 120 s unless you confirm, so a mistake
-can't lock you out over SSH):
+Then:
 ```bash
-sudo netplan try         # press Enter to keep it once you still have the connection
+sudo netplan try       # applies it and rolls back after 120 s unless you press Enter:
+                       # a typo can't lock you out of SSH
+sudo netplan apply     # once `try` worked: make it permanent
 ```
-The Pi and the Motive PC must be on the **same network** in the lab.
 
-## 4. Swap (Pi only)
-The Pi 3 has 1 GB RAM; building the workspace runs out of memory without swap:
+## 4. Swap
+The Pi 3 has 1 GB RAM: the build freezes the Pi without swap. A 2 GB swap file, permanent
+across reboots:
 ```bash
-sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile
-sudo mkswap /swapfile && sudo swapon /swapfile
+sudo fallocate -l 2G /swapfile
+sudo chmod 600 /swapfile
+sudo mkswap /swapfile
+sudo swapon /swapfile
 echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 ```
+Check: `swapon --show` and `grep swap /etc/fstab`.
 
-## 5. ROS 2 Humble (PC too)
+## 5. ROS 2 Humble
+Locale (ROS 2 needs UTF-8):
 ```bash
-sudo apt install -y software-properties-common curl locales
-sudo locale-gen en_US en_US.UTF-8 && sudo update-locale LC_ALL=en_US.UTF-8 LANG=en_US.UTF-8
+sudo apt install -y locales
+sudo locale-gen en_US en_US.UTF-8
+sudo update-locale LC_ALL=en_US.UTF-8 LANG=en_US.UTF-8
+```
+ROS 2 apt source (the `ros2-apt-source` package), then Humble:
+```bash
+sudo apt install -y software-properties-common curl
 sudo add-apt-repository -y universe
-sudo curl -sSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key \
-     -o /usr/share/keyrings/ros-archive-keyring.gpg
-echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/ros-archive-keyring.gpg] \
-http://packages.ros.org/ros2/ubuntu $(. /etc/os-release && echo $UBUNTU_CODENAME) main" \
-  | sudo tee /etc/apt/sources.list.d/ros2.list > /dev/null
+export ROS_APT_SOURCE_VERSION=$(curl -s https://api.github.com/repos/ros-infrastructure/ros-apt-source/releases/latest | grep -F "tag_name" | awk -F\" '{print $4}')
+curl -L -o /tmp/ros2-apt-source.deb "https://github.com/ros-infrastructure/ros-apt-source/releases/download/${ROS_APT_SOURCE_VERSION}/ros2-apt-source_${ROS_APT_SOURCE_VERSION}.$(. /etc/os-release && echo $VERSION_CODENAME)_all.deb"
+sudo dpkg -i /tmp/ros2-apt-source.deb
 sudo apt update
-sudo apt install -y ros-humble-ros-base ros-dev-tools        # Pi
-# PC: sudo apt install -y ros-humble-desktop ros-dev-tools
+sudo apt install -y ros-humble-ros-base ros-dev-tools
+echo "source /opt/ros/humble/setup.bash" >> ~/.bashrc
 ```
 
-## 6. ROS 2 packages used by our launches (PC too)
+## 6. ROS 2 packages used by our launches
 ```bash
-sudo apt install -y ros-humble-v4l2-camera ros-humble-image-transport-plugins \
+sudo apt install -y ros-humble-apriltag ros-humble-v4l2-camera ros-humble-image-transport-plugins \
                     ros-humble-topic-tools ros-humble-rosbag2-storage-default-plugins
-# PC only (simulation): sudo apt install -y ros-humble-gazebo-ros-pkgs
 ```
+`ros-humble-apriltag` is the AprilTag library our `apriltag2_node` builds against (its headers
+sit in an `apriltag/` subfolder, which our CMake adds to the include path).
 
-## 7. Get the code
+## 7. Libraries our packages need
+**wiringPi** (HC-SR04 driver, GPIO): build the `.deb` from the maintained fork:
+```bash
+sudo apt install -y git build-essential
+cd ~
+git clone https://github.com/WiringPi/WiringPi.git
+cd WiringPi
+./build debian
+mv debian-template/wiringpi_*.deb .
+sudo apt install -y ./wiringpi_*.deb
+```
+Check: `gpio -v` (3.x) and `dpkg -l | grep wiringpi`.
+
+**Micro XRCE-DDS Agent v2.4.2** (the version PX4 lists for Humble), standalone:
 ```bash
 cd ~
-git clone https://github.com/ahmedmsalah99/MareaUav.git
-cd MareaUav && git checkout humble_full_merge_heave_est      # the Pi branch: humble_full_merge_heave_est_pi
+git clone -b v2.4.2 https://github.com/eProsima/Micro-XRCE-DDS-Agent.git
+cd Micro-XRCE-DDS-Agent
+sed -i 's/2\.12\.x/v2.12.1/' CMakeLists.txt     # else: "failed to checkout tag 2.12.x"
+mkdir build && cd build
+cmake .. && make -j1 && sudo make install && sudo ldconfig /usr/local/lib/
 ```
+(The launch starts it; no need to run it by hand.)
 
-## 8. Dependencies of our packages (PC too)
-**rosdep** installs everything our `package.xml` files declare (Eigen, OpenCV, apriltag,
-yaml-cpp, ...):
+## 8. Get the code (shallow, with the px4_msgs submodule)
+The full history is too heavy for the Pi: take only the latest commit of the Pi branch, with
+the `px4_msgs` submodule. The repository is private: use your GitHub credentials (token).
 ```bash
-sudo rosdep init          # once per machine (skip if it says it is already initialised)
-rosdep update
-cd ~/MareaUav/vision_dashing_ws
-source /opt/ros/humble/setup.bash
-rosdep install --from-paths src --ignore-src -r -y
+cd ~
+git clone --depth 1 --recurse-submodules --shallow-submodules \
+    -b humble_full_merge_heave_est_pi https://github.com/ahmedmsalah99/MareaUav.git
 ```
-Not covered by rosdep:
-* **wiringPi** (Pi only, HC-SR04 driver): build its `.deb` from
-  `https://github.com/WiringPi/WiringPi` (its README: `./build debian`, then
-  `sudo apt install ./<the .deb it made>`).
-* **Micro XRCE-DDS Agent** (Pi, and PC for simulation):
-  ```bash
-  cd ~ && git clone https://github.com/eProsima/Micro-XRCE-DDS-Agent.git
-  cd Micro-XRCE-DDS-Agent && mkdir build && cd build
-  cmake .. && make && sudo make install && sudo ldconfig      # ldconfig: else its libraries aren't found
-  ```
+**Update later** (no merging on the Pi; local changes are thrown away):
+```bash
+cd ~/MareaUav
+git fetch --depth 1 origin humble_full_merge_heave_est_pi
+git reset --hard FETCH_HEAD
+git submodule update --init --depth 1
+git log -1 --oneline           # check it is the commit you expect
+```
+New code reaches the Pi branch by merging `humble_full_merge_heave_est` into
+`humble_full_merge_heave_est_pi` on the PC and pushing.
 
-## 9. Serial port to the Pixracer (Pi only)
+## 9. Serial port to the Pixracer
 The Pixracer's TELEM2 is wired to the Pi's GPIO UART, `/dev/ttyAMA0` (launch argument
 `agent_device`).
-* **Free the UART from Bluetooth** (Pi 3): add `dtoverlay=disable-bt` to
-  `/boot/firmware/config.txt`.
-* **No login console on it:** remove `console=serial0,115200` from
-  `/boot/firmware/cmdline.txt`.
-* **Permission for your user:** `sudo usermod -aG dialout pi`.
-* Reboot, then check `ls -l /dev/ttyAMA0` (group `dialout`).
+* **Wiring:** Pixracer TX -> Pi RX (GPIO15, pin 10), Pixracer RX -> Pi TX (GPIO14, pin 8),
+  GND to GND.
+* **Give the UART to the GPIO pins (Bluetooth off):** in **`/boot/firmware/config.txt`**,
+  under `[all]`, add:
+  ```
+  enable_uart=1
+  dtoverlay=disable-bt
+  ```
+* **No login console on it:** in **`/boot/firmware/cmdline.txt`** remove
+  `console=serial0,115200`.
+* **Permission:** `sudo usermod -aG dialout $USER`.
+* **Reboot and check:** `ls -l /dev/serial0` must point to `ttyAMA0`.
 
-## 10. Build
-**Pi:**
+## 10. Camera (Pi camera v2, legacy stack)
+In **`/boot/firmware/config.txt`**, under `[all]`:
+```
+camera_auto_detect=0      # was 1
+start_x=1
+gpu_mem=128
+```
+Tools: `sudo apt install -y libraspberrypi-bin v4l-utils`. Reboot, then check:
+```bash
+vcgencmd get_camera        # supported=1 detected=1
+ls /dev/video0
+```
+If it is still not supported, change `dtoverlay=vc4-kms-v3d` to `dtoverlay=vc4-fkms-v3d` in
+the same file and reboot.
+
+## 11. Build
 ```bash
 cd ~/MareaUav/vision_dashing_ws
-export M2M_MODE=1                      # build-time: real sonar driver (wiringPi)
+export M2M_MODE=1                      # build-time: real sonar driver (1 = mocap lab, 2 = sea)
 source /opt/ros/humble/setup.bash
-MAKEFLAGS=-j1 colcon build --executor sequential --packages-skip landingplat payload
+MAKEFLAGS=-j1 colcon build --parallel-workers 1 \
+  --cmake-args -DCMAKE_BUILD_TYPE=Release \
+  --event-handlers status- console_direct+
 ```
-* `M2M_MODE=1`: `ultrasonic_sensor` picks the real driver at build time.
-* `-j1` / `sequential`: one compile at a time, so the Pi doesn't run out of memory.
-* `landingplat`, `payload`: Gazebo plugins, not on the Pi.
+* `MAKEFLAGS=-j1`, `--parallel-workers 1`: one compile at a time, so the Pi doesn't freeze.
+* `--event-handlers status-`: avoids colcon's status-line crash
+  (`can't multiply sequence by NoneType`).
+* One package only: add `--packages-select <pkg>` right after `colcon build` (before
+  `--cmake-args`).
+* After editing a yaml, launch or mission file, rebuild the package that installs it (the
+  landing yaml files and missions: `guidance_system`).
 
-**PC (simulation):** `export M2M_MODE=0` (or 3), then `colcon build`
-(see [simulation.md](simulation.md)).
-
-After editing a yaml, launch or mission file in `src/`, rebuild the package that installs it
-(`colcon build --packages-select <pkg>`): the nodes read the installed copy. The landing
-yaml files and missions are installed by **`guidance_system`**.
-
-## 11. GPS clock: `time_synchro_gps_sys` (Pi, after every build of it)
+## 12. GPS clock: `time_synchro_gps_sys` (after every build of it)
 The Pi has no battery clock; `time_synchro_gps_sys` sets it from PX4's GPS time, then exits.
 It needs a capability instead of sudo, and the ROS libraries registered with the system
 loader (a program with a capability ignores `LD_LIBRARY_PATH`). One script does both:
@@ -150,12 +187,10 @@ loader (a program with a capability ignores `LD_LIBRARY_PATH`). One script does 
 cd ~/MareaUav/vision_dashing_ws
 ./pi_time_sync_setup.sh                # sudo password; ld.so.conf entry, ldconfig, setcap, check
 ```
-Run it again after every rebuild of `time_synchro_gps_sys` or `px4_msgs` (a new binary loses
-the capability).
-
+Run it again after every rebuild of `time_synchro_gps_sys` or `px4_msgs`.
 On lab days use GPS as the only time source: `sudo timedatectl set-ntp false`.
 
-## 12. Every terminal
+## 13. Every terminal
 ```bash
 cd ~/MareaUav/vision_dashing_ws
 source mocap_environment.sh            # ROS 2 + workspace + M2M_MODE=1
