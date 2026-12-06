@@ -544,8 +544,13 @@ namespace gazebo
                     }
                   }
 
+                  // The boat data (ULISSE nav) is body FRD / world NED: x forward, y right,
+                  // z down. Gazebo is body FLU / world ENU: y left, z up. Roll keeps its
+                  // sign; pitch and yaw flip (and the y/z velocities below). Applying the
+                  // FRD angles as Gazebo angles made the sim pad pitch/yaw the opposite way
+                  // to the boat data (SPA, heave) it is meant to follow.
                   ignition::math::Quaterniond orientation(
-                      ignition::math::Vector3d(_sim_rpy_filt[0], _sim_rpy_filt[1], _sim_rpy_filt[2]));
+                      ignition::math::Vector3d(_sim_rpy_filt[0], -_sim_rpy_filt[1], -_sim_rpy_filt[2]));
 
                   if (_dt > 1e-9) {
                     // The message's own (absolute) position is deliberately
@@ -553,8 +558,9 @@ namespace gazebo
                     // Instead dead-reckon from the slew-limited body-frame
                     // linear velocity, rotated into world frame, which stays
                     // continuous by construction.
+                    // FRD -> FLU (see above): y and z flip.
                     ignition::math::Vector3d v_body(
-                        _sim_lin_vel_filt[0], _sim_lin_vel_filt[1], _sim_lin_vel_filt[2]);
+                        _sim_lin_vel_filt[0], -_sim_lin_vel_filt[1], -_sim_lin_vel_filt[2]);
                     _sim_position += (orientation * v_body) * _dt;
 
                     // Drift correction (see _sim_position_drift_tau's
@@ -572,7 +578,7 @@ namespace gazebo
                   }
 
                   _pose.Set(_sim_position, orientation);
-                  yaw_des = _sim_rpy_filt[2];
+                  yaw_des = -_sim_rpy_filt[2];   // FRD -> FLU
                 }
                 else if(_test_rosbag)
                 {
