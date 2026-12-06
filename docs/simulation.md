@@ -52,13 +52,6 @@ switching back is one click too:
 SITL keeps parameters between runs, so after a mocap-sim session load the GPS file before
 running plain sim again.
 
-### Arming
-Use the arming script in both modes (it switches to offboard, arms, and waits until PX4
-confirms both):
-```bash
-python3 vision_dashing_ws/src/px4_bridge/scripts/offboard_arm.py
-```
-
 ### Mocap sim
 1. Load `mocap_ekf2_qgc.params` (above), once.
 2. Terminal 1 (agent): `source vision_dashing_ws/mocap_sim_env.sh && MicroXRCEAgent udp4 -p 8888`
@@ -66,7 +59,8 @@ python3 vision_dashing_ws/src/px4_bridge/scripts/offboard_arm.py
    `PX4-Autopilot`: `make px4_sitl gazebo-classic_iris__iris_mocap`
 4. Terminal 3 (our nodes): `source vision_dashing_ws/mocap_sim_env.sh && ros2 launch load_nodes ros2_sim_mocap.launch.py`
    (mission: `list_mocap.txt`; the GPS time sync is not started in sim).
-5. Terminal 4: the arming script (above).
+5. Terminal 4 (arm and switch to offboard; waits until PX4 confirms both):
+   `python3 vision_dashing_ws/src/px4_bridge/scripts/offboard_arm.py`
 
 ### Plain sim
 1. Load `gps_ekf2_qgc.params` if the last session was mocap sim.
@@ -74,8 +68,26 @@ python3 vision_dashing_ws/src/px4_bridge/scripts/offboard_arm.py
 3. Terminal 2: `source vision_dashing_ws/sim_environment.sh`, then in `PX4-Autopilot`:
    `make px4_sitl gazebo-classic_iris__iris`
 4. Terminal 3: `source vision_dashing_ws/sim_environment.sh && ros2 launch load_nodes ros2_sim.launch.py`
-5. Terminal 4: the boat bag for the pad motion, `ros2 bag play tarmem/<folder>`.
-6. Terminal 5: the arming script.
+5. Terminal 4: the boat bag for the pad motion (see below), `ros2 bag play tarmem/<folder>`.
+6. Terminal 5 (arm and switch to offboard): `python3 vision_dashing_ws/src/px4_bridge/scripts/offboard_arm.py`
+
+### Boat bags (pad motion in plain sim)
+The pad replays a recorded boat (ULISSE) motion: `landingplat` integrates the bag's body
+velocities and angular rates. Bags in `tarmem/`:
+
+| Bag | Sea state | Boat motion |
+|---|---|---|
+| `ulisse_rosbag2_holding_SS1_humble` | SS1 (calm) | as recorded, boat holding position |
+| `ulisse_rosbag2_holding_SS2_humble` | SS2 (rougher) | as recorded |
+| `ulisse_rosbag2_holding_SS2_humble_scaled` | SS2 | scaled: the boat no longer travels (surge/sway/yaw removed), heave amount changed |
+| `ulisse_rosbag2_holding_SS2_humble_scaled2` | SS2 | scaled again with other factors (heave amount changed) |
+
+`_humble`: converted from Jazzy with `scripts/convert_bag_jazzy_to_humble.py`.
+`_scaled*`: made with `scripts/scale_bag_rates.py`, which scales each motion field on its own
+(`--scale-x-vel`, `--scale-y-vel`, `--scale-heave-vel`, `--bias-heave-vel`,
+`--scale-roll-rate`, `--scale-pitch-rate`, `--scale-yaw-rate`) and leaves the rest untouched.
+To see the motion a bag really produces, run a sim with it and look at `pad_motion.pdf`
+(heave/roll/pitch std and peak frequency) from `analyze_run.py`.
 
 ## 3. Sim vs real values
 Keep the behaviour-related values the same in sim and real (e.g. the sonar's valid window
