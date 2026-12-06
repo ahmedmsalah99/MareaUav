@@ -22,28 +22,39 @@ W, OKABE, EST, SP, TRUTH, PAD = plots.W, plots.OKABE, plots.EST, plots.SP, plots
 # --------------------------------------------------------------------------- helpers
 
 def events(s):
-    """Ordered mission events [(label, t)] used to number the plots."""
+    """Mission events [(label, t)]: take-off, HOLD, COMP, GO (first GO inside COMP: the GO
+    flag can toggle earlier, but only the decision in COMP counts) and touchdown."""
     ev = []
     sp = s.get('sp')
     if sp is not None and len(sp['t']):
-        ev.append(('start', float(sp['t'][0])))
-    for name, b, _ in state_segments(s.get('diag')):
-        if name in ('HOLD', 'COMP') and not any(lbl == name for lbl, _ in ev):
-            ev.append((name, b))
-    t_go = first_time(s.get('diag'), 'landing_go')
-    if not np.isnan(t_go):
-        ev.append(('GO', t_go))
+        ev.append(('take-off', float(sp['t'][0])))
+    segs = state_segments(s.get('diag'))
+    for name in ('HOLD', 'COMP'):
+        starts = [b for n, b, _ in segs if n == name]
+        if starts:
+            ev.append((name, min(starts)))
+    diag = s.get('diag')
+    if diag is not None and 'landing_go' in diag:
+        comp = [(b, e) for n, b, e in segs if n == 'COMP']
+        t, go = diag['t'], diag['landing_go']
+        in_comp = np.zeros_like(t, bool)
+        for b, e in comp:
+            in_comp |= (t >= b) & (t <= e)
+        idx = np.nonzero(in_comp & (go > 0.5))[0]
+        if len(idx):
+            ev.append(('GO', float(t[idx[0]])))
     t_touch, _ = detect_touchdown(s)
     if not np.isnan(t_touch):
         ev.append(('touchdown', t_touch))
-    return ev
+    return sorted(ev, key=lambda e: e[1])
 
 
 def _mark_events(ax, s, t0, y=None):
-    for i, (label, t) in enumerate(events(s), 1):
+    for label, t in events(s):
         ax.axvline(t - t0, color='0.35', lw=0.6, ls=':')
-        yy = ax.get_ylim()[1] if y is None else y
-        ax.annotate(str(i), (t - t0, yy), fontsize=7, ha='center', va='bottom', color='0.2')
+        # inside the plot, along the line (the area above the plot holds the legend)
+        ax.annotate(label, (t - t0, 0.97), xycoords=('data', 'axes fraction'), fontsize=6,
+                    ha='right', va='top', rotation=90, color='0.2')
 
 
 def _landing_window(s, pre=5.0, post=2.0):
@@ -100,14 +111,14 @@ def trajectory_3d(s, out_dir):
             ok = np.isfinite(sp['x'])
             ax.plot(*args({k: sp[k][ok] for k in ('x', 'y', 'z')}), label='Setpoint', **SP)
         ax.plot(*args(od), label='Estimate', **EST)
-        for i, (_, t) in enumerate(events(s), 1):
+        for label, t in events(s):
             p = [float(interp(od, k, t)) for k in (('x', 'y', 'z') if three else ('x', 'y'))]
             if np.all(np.isfinite(p)):
                 ax.scatter(*p, s=12, color='k', zorder=5)
                 if three:
-                    ax.text(p[0], p[1], p[2], f' {i}', fontsize=7)
+                    ax.text(p[0], p[1], p[2], f' {label}', fontsize=6)
                 else:
-                    ax.annotate(f' {i}', (p[0], p[1]), fontsize=7)
+                    ax.annotate(f' {label}', (p[0], p[1]), fontsize=6)
     a2.set_xlabel('x (east) [m]'); a2.set_ylabel('y (north) [m]'); a2.set_aspect('equal', 'datalim')
     a2.legend(loc='best', fontsize=7)
     a3.set_xlabel('x [m]'); a3.set_ylabel('y [m]'); a3.set_zlabel('z [m]')
@@ -142,12 +153,6 @@ def _tracking(s, out_dir, name, keys, labels, unit, win=None, est_key='odom', sp
 
 def position_tracking(s, out_dir):
     return _tracking(s, out_dir, 'position_tracking', ['x', 'y', 'z'], ['x', 'y', 'z'], 'm')
-
-
-def position_tracking_landing(s, out_dir):
-    win = _landing_window(s)
-    return None if win is None else _tracking(s, out_dir, 'position_tracking_landing',
-                                              ['x', 'y', 'z'], ['x', 'y', 'z'], 'm', win)
 
 
 def velocity_tracking(s, out_dir):
@@ -205,6 +210,10 @@ def vision_quality(s, out_dir):
     vis = s.get('vision')
     if vis is None or len(vis['t']) == 0:
         return None
+    segs = state_segments(s.get('diag'))
+    if segs:
+        s = plots.crop(s, (segs[0][1], float('inf')))       # from INIT on
+        vis = s['vision']
     d, p, nt = s.get('drone'), s.get('pad'), s.get('n_tags')
     t0 = plots._t0(s)
     rows = 3 if nt is not None else 2
@@ -287,6 +296,9 @@ def heave_prediction(s, out_dir):
     hp, pr, p = s.get('heave/position'), s.get('heave/prediction_position'), s.get('pad')
     if hp is None or p is None:
         return None
+    if pr is not None and len(pr['t']):
+        s = plots.crop(s, (float(pr['t'][0]), float(pr['t'][-1])))
+        hp, pr, p = s['heave/position'], s['heave/prediction_position'], s['pad']
     t0 = plots._t0(s)
     truth = {'t': p['t'], 'v': p['z'] - np.nanmean(p['z'])}
     hz = s.get('spa/prediction_horizon')
@@ -354,9 +366,11 @@ def spa_horizon(s):
 def relative_motion(s, out_dir):
     """Drone-pad relative height and vertical speed over the landing, with GO and touchdown."""
     d, p = s.get('drone'), s.get('pad')
-    win = _landing_window(s)
-    if d is None or p is None or win is None:
+    comp = [b for n, b, _ in state_segments(s.get('diag')) if n == 'COMP']
+    if d is None or p is None or not comp:
         return None
+    t_touch, _ = detect_touchdown(s)
+    win = (min(comp) - 1.0, (t_touch if not np.isnan(t_touch) else d['t'][-1]) + 2.0)
     t0 = plots._t0(s)
     m = (d['t'] >= win[0]) & (d['t'] <= win[1])
     t = d['t'][m]
@@ -397,6 +411,6 @@ def link_quality(s, out_dir):
     return plots._save(fig, out_dir, 'link_quality')
 
 
-ALL = [trajectory_3d, position_tracking, position_tracking_landing, velocity_tracking,
+ALL = [trajectory_3d, position_tracking, velocity_tracking,
        attitude, tracking_error, vision_quality, height_sources, pad_motion,
        heave_prediction, spa_prediction, relative_motion, link_quality]
