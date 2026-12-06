@@ -73,8 +73,10 @@ def analyze(bag_path, out_dir=None, boundaries=DEFAULT_BOUNDARIES, pad_size=None
     m = {'run': os.path.basename(bag_path), 'truth': s.get('truth', 'none'), **m}
 
     polygon = load_polygon(boundaries) if s.get('truth') == 'mocap' else None
-    figs = [plots.trajectory_top(s, out_dir, polygon), plots.touchdown(s, out_dir, pad_size / 2 if pad_size else None)] + \
-        [f(s, out_dir) for f in plots.ALL] + [_safe(f, s, out_dir) for f in research_plots.ALL]
+    # Figures show the flight only: take-off to 2 s after touchdown (metrics use everything).
+    sf = plots.crop(s, plots.flight_window(s))
+    figs = [plots.trajectory_top(sf, out_dir, polygon), plots.touchdown(s, out_dir, pad_size / 2 if pad_size else None)] + \
+        [_safe(f, sf, out_dir) for f in plots.ALL] + [_safe(f, sf, out_dir) for f in research_plots.ALL]
 
     with open(os.path.join(out_dir, 'metrics.json'), 'w') as f:
         json.dump(m, f, indent=2)

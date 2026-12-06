@@ -706,7 +706,10 @@ namespace gazebo
 
                 _pose_pub->publish(plat_pose);
 
-                if (_mocap_mode) publishFakeMocap();
+                // Exact model poses on /mocap/<model>/pose in every mode: in mocap sim
+                // they feed the lab chain; in plain sim nothing subscribes to them but
+                // the bag recorder (ground truth for the analysis).
+                publishFakeMocap();
 
                 // ---- IMU publishing ----
                 // Derive readings from observed platform motion (three-point history):

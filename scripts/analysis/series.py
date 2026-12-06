@@ -181,10 +181,23 @@ def build(bag, sim_origin=None):
         if g(topic):
             s['pad'] = with_velocity(pose_series(g(topic), mocap_pose_to_enu))
             break
-    if 'pad' not in s and sim_origin is not None and g('Landing_Site/pose'):
-        # Plain sim: the pad plugin's own pose is the truth; drone truth = PX4's estimate.
-        s['pad'] = with_velocity(gazebo_odom_series(g('Landing_Site/pose'), sim_origin))
+    plain_sim = g('mocap/iris/pose') and not g('fmu/in/vehicle_visual_odometry')
+    if plain_sim:
+        # Plain sim: Gazebo truth (landingplat plugin) for drone and pad, in Gazebo's world.
+        # PX4's local origin is where the drone spawned (axes aligned), so shift both by the
+        # spawn to overlay them on PX4's estimate/setpoints. Truth-vs-truth (gap, touchdown)
+        # doesn't depend on it.
         s['truth'] = 'sim'
+        if sim_origin is not None:
+            for key in ('drone', 'pad'):
+                if key in s:
+                    for k, o in zip(('x', 'y', 'z'), sim_origin):
+                        s[key][k] = s[key][k] - o
+    if 'pad' not in s and sim_origin is not None and g('Landing_Site/pose'):
+        # Older plain-sim bags (no Gazebo truth topics): pad from the plugin's own pose,
+        # drone from PX4's estimate.
+        s['pad'] = with_velocity(gazebo_odom_series(g('Landing_Site/pose'), sim_origin))
+        s['truth'] = 'sim (pad only)'
     if g('vision_position_estimate'):
         s['drone_est'] = odom_px4_enu_series(g('vision_position_estimate'))
 
@@ -211,7 +224,7 @@ def build(bag, sim_origin=None):
         if g(topic):
             s['pad_att'] = pose_attitude_series(g(topic))
             break
-    if 'pad_att' not in s and s.get('truth') == 'sim':
+    if 'pad_att' not in s and str(s.get('truth', '')).startswith('sim'):
         s['pad_att'] = gazebo_attitude_series(g('Landing_Site/pose'))
     if g('platform_center/n_tags'):
         s['n_tags'] = scalar_series(g('platform_center/n_tags'))
