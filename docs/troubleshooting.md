@@ -41,7 +41,10 @@ wait for the boot, reconnect. Still stuck: full power cycle, then reflash with Q
 `RC_MAP_AUX1/2`). Echo lags on the Pi: use `--field`, `--qos-depth 1`, `--qos-reliability best_effort`.
 
 ## UXRCE re-subscribes again and again after restarting the launch
-An old agent still holds the serial port, or PX4 can't recreate the session (RAM).
+Causes seen so far:
+* **Baud too high:** at 3000000 the link breaks and the client keeps re-creating the
+  session. Use 2000000 on both sides (`extras.txt` and `agent_baud`).
+* An old agent still holds the serial port, or PX4 can't recreate the session (RAM).
 `pkill -f MicroXRCEAgent`, check `pgrep -a MicroXRCEAgent` is empty, reboot the Pixracer
 (QGC > Parameters > Tools > Reboot Vehicle), start again.
 
@@ -60,9 +63,6 @@ or rebuild `guidance_system`.
 QGC's status text (top left) lists the failing checks, or `commander check` in the console.
 In Position/Hold/Land PX4 needs a valid position: no fusion -> no arming. Stabilized arms
 without it (props off to test).
-
-## Drone turns its nose when flying to a point
-Fixed: takeoff and move keep the heading; only the landing aligns to the pad.
 
 ## Sonar "no valid echo" most of the flight
 Expected: the HC-SR04 is valid only between 0.21 and 0.38 m (above: no echo; landed: sonar
