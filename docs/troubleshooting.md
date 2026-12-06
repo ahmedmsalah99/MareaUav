@@ -54,7 +54,7 @@ the origin command at 10 Hz (and the mocap node never starts).
 The installed `landing_<mode>.yaml` (`install/guidance_system/share/guidance_system/params/`)
 is empty or broken while `src/common/params/` is fine. Copy it over
 (`cp src/common/params/landing_*.yaml install/guidance_system/share/guidance_system/params/`)
-or rebuild `guidance_system`; build with `--symlink-install` to avoid stale copies.
+or rebuild `guidance_system`.
 
 ## Arming refused ("Preflight Fail")
 QGC's status text (top left) lists the failing checks, or `commander check` in the console.

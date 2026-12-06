@@ -63,14 +63,14 @@ using it (on Pi 3: `dtoverlay=disable-bt` in `/boot/firmware/config.txt`, and
 cd ~/MareaUav/vision_dashing_ws
 export M2M_MODE=1                      # build-time: real sonar driver (wiringPi), not the sim one
 source /opt/ros/humble/setup.bash
-colcon build --symlink-install --packages-skip landingplat payload    # Gazebo plugins: not on the Pi
+colcon build --packages-skip landingplat payload    # Gazebo plugins: not on the Pi
 source install/setup.bash
 ```
 * `M2M_MODE` must be **1 (or 2) when building on the Pi**: `ultrasonic_sensor` picks the real
   or the sim driver at build time.
-* `--symlink-install`: yaml/launch/mission edits in `src/` apply at the next launch without
-  rebuilding. Without it, rebuild the package that installs the file (the landing yaml
-  files are installed by **`guidance_system`**, not `common`).
+* After editing a yaml, launch or mission file in `src/`, rebuild the package that
+  installs it: the nodes read the installed copy (the landing yaml files and missions are
+  installed by **`guidance_system`**, not `common`).
 * Rebuild only what changed, e.g. `colcon build --packages-select guidance_system`
   (full builds take long on a Pi 3).
 * Never edit files in `install/`: they are copies (or links) and get overwritten.
