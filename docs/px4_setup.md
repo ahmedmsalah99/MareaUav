@@ -50,8 +50,6 @@ subscriptions:
   - topic: /fmu/in/vehicle_visual_odometry
     type: px4_msgs::msg::VehicleOdometry
 ```
-Not needed (removed): `vehicle_attitude` (the attitude is in `vehicle_odometry`),
-`rc_channels`, `vehicle_attitude_setpoint`. v1.16 has **no per-topic `rate_limit`**.
 
 ### Rate cap for every topic
 The client subscribes each topic with `orb_set_interval(..., UXRCE_DEFAULT_POLL_RATE)`
@@ -60,36 +58,46 @@ and set it to **33** [ms] = max ~30 Hz per topic. This divides the PX4->Pi traff
 fast topics (`sensor_combined`, `vehicle_odometry`) and keeps the link from queuing.
 
 ### Build and flash
+Build in `PX4-Autopilot`:
 ```bash
-make px4_fmu-v4_default upload      # plug USB in when it waits for the bootloader
+make px4_fmu-v4_default
 ```
-or QGC > Vehicle Setup > Firmware > Advanced > custom file
-`build/px4_fmu-v4_default/px4_fmu-v4_default.px4`. Parameters and calibration are kept.
+The firmware file is `build/px4_fmu-v4_default/px4_fmu-v4_default.px4`.
+Upload it with QGroundControl: Vehicle Setup > Firmware, plug the Pixracer's USB in, tick
+**Advanced settings**, choose **Custom firmware file**, select the `.px4` file and wait
+until it finishes. Parameters and calibration are kept.
 
 ## 3. SD card: `etc/extras.txt`
-Template: `vision_dashing_ws/src/load_nodes/px4/extras.txt`. It restarts the DDS client with
-our namespace and baud:
+PX4 runs `/fs/microsd/etc/extras.txt` at the end of every boot. Ours restarts the DDS client
+with our namespace and baud (template: `vision_dashing_ws/src/load_nodes/px4/extras.txt`).
+Write it from the MAVLink console (QGC > Analyze Tools > MAVLink Console), no need to
+take the SD card out:
 ```
-uxrce_dds_client stop
-uxrce_dds_client start -t serial -d /dev/ttyS2 -b 2000000 -n splash
+mkdir /fs/microsd/etc
+echo "uxrce_dds_client stop" > /fs/microsd/etc/extras.txt
+echo "uxrce_dds_client start -t serial -d /dev/ttyS2 -b 2000000 -n splash" >> /fs/microsd/etc/extras.txt
+cat /fs/microsd/etc/extras.txt
+reboot
 ```
+(`mkdir` only complains if the folder already exists; `>` creates/overwrites the file, `>>`
+adds a line.)
 The baud must equal the launch's `agent_baud` (default 2000000). 921600 is too slow for our
 topics (mocap arrived at 1 Hz); 1500000 also saturated; 3000000 broke the link.
 
 ## 4. Parameters
 ### Mocap (EKF2 on vision, no GPS/baro/mag)
-Load `vision_dashing_ws/src/load_nodes/px4/mocap_ekf2_qgc.params` in QGroundControl
-(Vehicle Setup > Parameters > Tools > Load from file..., reboot). `gps_ekf2_qgc.params`
-switches back to GPS. (`mocap_ekf2.params` has the same values as console commands, with
-the reason for each.) Key values: `EKF2_EV_CTRL` 11, `EKF2_HGT_REF` 3 (vision),
-`EKF2_GPS_CTRL` 0, `EKF2_BARO_CTRL` 0, `EKF2_RNG_CTRL` 0, `EKF2_MAG_TYPE` 5,
-`EKF2_EV_NOISE_MD` 1, `COM_ARM_WO_GPS` 1.
-* `EKF2_EV_DELAY`: the mocap sample age seen by PX4 (`listener vehicle_visual_odometry`,
-  "x s ago"); we used ~100 ms on the real link. It must match the real delay, not be 0.
-* Failsafes in that file are aggressive: `COM_OF_LOSS_T` 0.2 s and `COM_OBC_LOSS_T` 0.05 s.
-  With a 30 Hz link a few lost messages trigger them; 0.5 s / 1.0 s are safer.
-* Do **not** also set `EKF2_EV_POS_X/Y/Z`: the drone-centre offset is already applied in
-  `mocap_px4_bridge` (`drone_center_z_ned_m`).
+* **Load:** QGC > Vehicle Setup > Parameters > Tools > **Load from file...** >
+  `vision_dashing_ws/src/load_nodes/px4/mocap_ekf2_qgc.params`, then reboot.
+* **Back to GPS** (plain sim, sea): load `gps_ekf2_qgc.params` the same way.
+* **What it does:** fuse mocap position, height and heading (`EKF2_EV_CTRL` 11,
+  `EKF2_HGT_REF` 3); ignore GPS, barometer, rangefinder and magnetometer; allow arming
+  without GPS. `mocap_ekf2.params` lists the same values with the reason for each.
+* **`EKF2_EV_DELAY`:** set it to the real age of the mocap samples at PX4
+  (`listener vehicle_visual_odometry` shows "x s ago"); ~100 ms on the real link.
+* **Failsafes are strict:** `COM_OF_LOSS_T` 0.2 s and `COM_OBC_LOSS_T` 0.05 s; a few lost
+  messages trigger them. 0.5 s / 1.0 s are safer.
+* **Don't set `EKF2_EV_POS_X/Y/Z`:** the drone-centre offset is already applied in
+  `mocap_px4_bridge`.
 
 ### RC and safety
 | Parameter | Value | Why |
@@ -97,7 +105,6 @@ the reason for each.) Key values: `EKF2_EV_CTRL` 11, `EKF2_HGT_REF` 3 (vision),
 | `RC_MAP_AUX1` | the "offboard allowed" switch channel | px4_bridge starts offboard only when it is on |
 | `RC_MAP_AUX2` | 5 (the mode switch) | px4_bridge: -1 Manual, 0 Hold, +1 Land |
 | `RC_MAP_OFFB_SW` | 0 | PX4 must not enter offboard by itself |
-| `RC_MAP_KILL_SW`, `RC_MAP_FLTMODE` | your switches | last line of safety, works without the Pi |
 | `COM_OBL_RC_ACT` | 4 (Land) | offboard lost -> land |
 
 Check the switches: `ros2 topic echo /splash/fmu/out/manual_control_setpoint --field aux2`.
@@ -106,21 +113,22 @@ Check the switches: `ros2 topic echo /splash/fmu/out/manual_control_setpoint --f
 `IMU_GYRO_RATEMAX` 400, `MAV_0_MODE` Minimal (`MAV_0_RATE` ~1200 B/s), one EKF instance.
 
 ## 5. RAM on the Pixracer
-The Pixracer has ~223 KB RAM and v1.16 + DDS uses ~95 % of it; failures look random
-(parameters don't load, console doesn't open, DDS drops). Check with `free` in the console:
-aim for ≥ ~10 KB free and a largest block ≥ 5 KB while fusing.
+The Pixracer has ~223 KB RAM and v1.16 + DDS uses most of it. Memory is fine once the drone
+is settled with our parameters loaded (section 4); while the estimate keeps changing
+(not settled, or without our parameters) the fusion work is heavier and memory gets tight.
+Signs of trouble: parameters don't load, the console doesn't open, DDS drops.
+Check with `free` in the console.
 * Don't run `top` (use `top once`, `uorb top -1`) or `dmesg`: they can take the last memory
   and freeze the board until a **full** power cycle (battery and USB).
-* Open the console over the radio, not USB, when measuring flight conditions:
-  `python Tools/mavlink_shell.py /dev/ttyUSB0 --baudrate 57600` (USB: `/dev/ttyACM0`, close QGC first).
+* **If QGC freezes or can't load parameters:** close QGC, unplug and replug the Pixracer,
+  wait a couple of seconds for it to finish booting, then open QGC again.
+* Faster way to a console without QGC (close QGC first):
+  `python Tools/mavlink_shell.py /dev/ttyACM0` (USB), or over the radio
+  `python Tools/mavlink_shell.py /dev/ttyUSB0 --baudrate 57600`.
 
 ### Recovery when nothing connects
 1. Full power off (battery + USB), Pi off, USB only, QGC closed, try again.
-2. Reflash (the bootloader doesn't need PX4's RAM): `make px4_fmu-v4_default upload`.
-3. Still no parameters/console: the DDS client from `extras.txt` eats the memory at boot.
-   In the console: `mv /fs/microsd/etc/extras.txt /fs/microsd/etc/extras.off`, reboot, fix,
-   rename back. If even the console is dead, flash a temporary build with
-   `CONFIG_MODULES_UXRCE_DDS_CLIENT=n`, rename the file, then flash the normal one again.
+2. Reflash with QGC (section 2): the bootloader doesn't need PX4's RAM.
 
 ## 6. Checks from the console
 | Command | Shows |
@@ -130,4 +138,4 @@ aim for ≥ ~10 KB free and a largest block ≥ 5 KB while fusing.
 | `listener estimator_status_flags` | `cs_ev_pos`, `cs_ev_hgt`, `cs_ev_yaw` = fusing |
 | `uorb top -1` | rate of each topic (mocap should be ~30 Hz, not 1 Hz) |
 | `free` | RAM |
-| `lps33hw status`, `listener sensor_baro` | barometer works (pressure changes when lifted) |
+| `listener sensor_baro` | barometer works (pressure changes when lifted) |
