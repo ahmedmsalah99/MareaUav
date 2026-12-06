@@ -111,10 +111,15 @@ the last 0.1 s before contact (needs pad truth), COMP gap mean/std/min, vision
 error mean/RMS/max and rate, sonar rate, valid / saturated fraction, max reading,
 and the calibration fit sonar = scale x truth + offset with the residual noise.
 
-Ground truth: mocap rigid bodies in the lab and in mocap sim (converted like
-`mocap_px4_bridge`, so the same frame as PX4 and the lab polygon). Plain sim has
-no pad truth topic: vision error uses `platform_center_gt` instead, and the
-touchdown/COMP/sonar-vs-truth metrics are NaN.
+Ground truth, by run type:
+* **Mocap lab / mocap sim:** the mocap rigid bodies (converted like `mocap_px4_bridge`, so
+  the same frame as PX4 and the lab polygon).
+* **Plain sim:** the pad pose the Gazebo plugin publishes (`/splash/Landing_Site/pose`) and
+  PX4's estimate for the drone. Gazebo's pad position is in world coordinates and PX4's
+  origin is where the drone spawned, so the spawn position is needed: by default the
+  active iris `<pose>` in `Firmware/worlds/iris.world`, or pass it:
+  `analyze_run.py <bag> --sim-origin -2 2 0.05`.
+`metrics.json` says which was used (`truth`: `mocap`, `sim` or `px4` = no pad truth).
 
 ## Ultrasonic without flying
 Nothing special to run: launch as usual (it records), don't arm, move the drone
