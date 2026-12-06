@@ -14,7 +14,7 @@ from mpl_toolkits.mplot3d import Axes3D  # noqa: F401  (registers the 3-D projec
 
 import plots
 from metrics import detect_touchdown, first_time, state_segments
-from series import interp
+from series import horizon_at, interp
 
 W, OKABE, EST, SP, TRUTH, PAD = plots.W, plots.OKABE, plots.EST, plots.SP, plots.TRUTH, plots.PAD
 
@@ -300,14 +300,15 @@ def heave_prediction(s, out_dir):
     t0 = plots._t0(s)
     truth = {'t': p['t'], 'v': p['z'] - np.nanmean(p['z'])}
     hz = s.get('spa/prediction_horizon')
-    horizon = float(np.nanmedian(hz['v'])) if hz is not None and len(hz['t']) else 0.0
+    horizon = float(np.nanmedian(hz['v'])) if hz is not None and len(hz['t']) else 0.0   # for the label
     fig, (a1, a2) = plt.subplots(2, 1, figsize=(W, 3.6), sharex=True)
     a1.plot(truth['t'] - t0, truth['v'], label='Pad truth', **TRUTH)
     a1.plot(hp['t'] - t0, hp['v'], label='Estimate', **EST)
     if pr is not None:
-        a1.plot(pr['t'] - t0, pr['v'], label=f'Prediction (+{horizon:.2f} s)', **SP)
-        err = pr['v'] - interp(truth, 'v', pr['t'] + horizon)
-        a2.plot(pr['t'] - t0, err * 100, color=OKABE[1], lw=0.9, label='_nolegend_')
+        tp = pr['t'] + horizon_at(s, pr['t'])       # the time each prediction is for
+        a1.plot(tp - t0, pr['v'], label=f'Prediction, at the predicted time (horizon ~{horizon:.2f} s)', **SP)
+        err = pr['v'] - interp(truth, 'v', tp)
+        a2.plot(tp - t0, err * 100, color=OKABE[1], lw=0.9, label='_nolegend_')
     a2.plot(hp['t'] - t0, (hp['v'] - interp(truth, 'v', hp['t'])) * 100, color=OKABE[0], lw=0.9,
             label='_nolegend_')
     a1.set_ylabel('heave [m]'); a1.legend(ncol=3, fontsize=7)
@@ -335,7 +336,8 @@ def spa_prediction(s, out_dir):
             ax.plot(pa['t'] - t0, np.degrees(pa[tk]), label='Truth', **TRUTH)
         ax.plot(est['t'] - t0, np.degrees(est[k]), label='SPA estimate', **EST)
         if pr is not None:
-            ax.plot(pr['t'] - t0, np.degrees(pr[k]), label=f'SPA prediction (+{h:.2f} s)', **SP)
+            tp = pr['t'] + horizon_at(s, pr['t'])   # the time each prediction is for
+            ax.plot(tp - t0, np.degrees(pr[k]), label=f'SPA prediction, at the predicted time (horizon ~{h:.2f} s)', **SP)
         ax.set_ylabel(f'pad {tk} [deg]')
         if pa is not None:
             ae = axes[row, 1]
@@ -343,7 +345,8 @@ def spa_prediction(s, out_dir):
             ae.plot(est['t'] - t0, np.degrees(est[k]) - interp(tr, 'v', est['t']), color=OKABE[0], lw=0.9,
                     label='_nolegend_')
             if pr is not None:
-                ae.plot(pr['t'] - t0, np.degrees(pr[k]) - interp(tr, 'v', pr['t'] + h), color=OKABE[1],
+                tp = pr['t'] + horizon_at(s, pr['t'])
+                ae.plot(tp - t0, np.degrees(pr[k]) - interp(tr, 'v', tp), color=OKABE[1],
                         lw=0.9, ls='--', label='_nolegend_')
             ae.axhline(0, color='0.5', lw=0.6)
             ae.set_ylabel(f'{tk} error [deg]')

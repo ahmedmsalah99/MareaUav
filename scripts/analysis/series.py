@@ -244,3 +244,15 @@ def interp(series, key, t):
     if series is None or len(series['t']) == 0:
         return np.full(np.shape(t), np.nan)
     return np.interp(t, series['t'], series[key], left=np.nan, right=np.nan)
+
+
+def horizon_at(s, t):
+    """Prediction horizon [s] in use at times t: the last spa/prediction_horizon published
+    before each t (T = l/v from the guidance, used by SPA and the heave estimator; it changes
+    during a run). 0 where nothing was published yet or the topic wasn't recorded."""
+    t = np.asarray(t, float)
+    hz = s.get('spa/prediction_horizon')
+    if hz is None or len(hz['t']) == 0:
+        return np.zeros_like(t)
+    i = np.searchsorted(hz['t'], t, side='right') - 1
+    return np.where(i >= 0, np.asarray(hz['v'])[np.clip(i, 0, None)], 0.0)
