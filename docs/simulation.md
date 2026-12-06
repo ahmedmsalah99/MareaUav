@@ -14,9 +14,11 @@ git clone --recursive https://github.com/PX4/PX4-Autopilot.git -b v1.16.1
 Copy our models and worlds over PX4's Gazebo Classic ones:
 `Firmware/models/*` -> `PX4-Autopilot/Tools/simulation/gazebo-classic/sitl_gazebo-classic/models/`,
 `Firmware/worlds/*` -> `.../sitl_gazebo-classic/worlds/`.
-The iris model (`models/iris/iris.sdf.jinja`) has our camera, sonar and **landing legs**
-(feet 0.165 m below the centre, as the real drone); the worlds spawn it at z = 0.175.
-After changing the `.jinja`, rebuild the SITL target (the `.sdf` is generated from it).
+The iris model (`models/iris/iris.sdf.jinja`) has our camera, sonar and landing legs (their
+height must match `LANDING_GEAR_BELOW_CENTER_M` in the sim landing files, and the worlds must
+spawn the drone high enough for the feet to start above the ground). After changing the
+`.jinja`, rebuild the SITL target (the `.sdf` is generated from it).
+Worlds: **`iris`** for plain sim, **`iris_mocap`** for mocap sim.
 
 ### Micro XRCE-DDS Agent
 As in [pi_setup.md](pi_setup.md#micro-xrce-dds-agent) (sim uses UDP: `MicroXRCEAgent udp4 -p 8888`).
@@ -26,39 +28,65 @@ As in [pi_setup.md](pi_setup.md#micro-xrce-dds-agent) (sim uses UDP: `MicroXRCEA
 cd vision_dashing_ws
 export M2M_MODE=0          # or 3; build-time: sim sonar driver (0 and 3 build the same)
 source /opt/ros/humble/setup.bash
-colcon build --symlink-install
+colcon build
 ```
-The Gazebo plugins (`landingplat`, `payload`) are built here; sourcing `install/setup.bash`
-adds them to `GAZEBO_PLUGIN_PATH` (env hook).
+The Gazebo plugins (`landingplat`, `payload`) are built here. Each package installs an
+environment hook (`plugins/*/env-hooks/*.dsv.in`), so sourcing the workspace's
+`install/setup.bash` (the environment scripts do it) prepends their `lib` folders to
+`GAZEBO_PLUGIN_PATH`: source it in the terminal that starts Gazebo.
+Rebuild a package after editing its yaml, launch or mission files: the installed copies are
+what the nodes read.
 
 ## 2. Run
 Environment files (source in **every** terminal, including the PX4/Gazebo one):
 `sim_environment.sh` (M2M_MODE=0) or `mocap_sim_env.sh` (M2M_MODE=3). They also export
 `PX4_UXRCE_DDS_NS=splash`, so PX4 SITL's topics are `/splash/fmu/...`.
 
+### PX4 parameters: one file per mode
+Mocap sim needs PX4 on vision instead of GPS. Load a parameter file in QGroundControl
+(Vehicle Setup > Parameters > Tools > **Load from file...**, then reboot the vehicle), so
+switching back is one click too:
+* mocap sim / mocap lab: `src/load_nodes/px4/mocap_ekf2_qgc.params`
+* back to plain sim (GPS): `src/load_nodes/px4/gps_ekf2_qgc.params`
+
+SITL keeps parameters between runs, so after a mocap-sim session load the GPS file before
+running plain sim again.
+
+### Arming
+Use the arming script in both modes (it switches to offboard, arms, and waits until PX4
+confirms both):
+```bash
+python3 vision_dashing_ws/src/px4_bridge/scripts/offboard_arm.py
+```
+
 ### Mocap sim
-1. PX4 params once (pxh> shell): paste `src/load_nodes/px4/mocap_ekf2.params`, `param save`.
-2. Terminal 1 (agent): `source mocap_sim_env.sh && MicroXRCEAgent udp4 -p 8888`
+1. Load `mocap_ekf2_qgc.params` (above), once.
+2. Terminal 1 (agent): `source vision_dashing_ws/mocap_sim_env.sh && MicroXRCEAgent udp4 -p 8888`
 3. Terminal 2 (PX4 + Gazebo): `source vision_dashing_ws/mocap_sim_env.sh`, then in
-   `PX4-Autopilot`: `make px4_sitl gazebo-classic_iris__<world>` (the world from
-   `Firmware/worlds`, e.g. `iris_DEF_SIM`).
-4. Terminal 3 (our nodes): `source mocap_sim_env.sh && ros2 launch load_nodes ros2_sim_mocap.launch.py`
+   `PX4-Autopilot`: `make px4_sitl gazebo-classic_iris__iris_mocap`
+4. Terminal 3 (our nodes): `source vision_dashing_ws/mocap_sim_env.sh && ros2 launch load_nodes ros2_sim_mocap.launch.py`
    (mission: `list_mocap.txt`; the GPS time sync is not started in sim).
-5. Arm and switch to offboard (QGC or `commander arm` / `commander mode offboard` in pxh>).
+5. Terminal 4: the arming script (above).
 
 ### Plain sim
-Same with `sim_environment.sh`, `ros2_sim.launch.py`, and the boat bag for the pad motion:
-`ros2 bag play tarmem/<folder>`.
+1. Load `gps_ekf2_qgc.params` if the last session was mocap sim.
+2. Terminal 1: `source vision_dashing_ws/sim_environment.sh && MicroXRCEAgent udp4 -p 8888`
+3. Terminal 2: `source vision_dashing_ws/sim_environment.sh`, then in `PX4-Autopilot`:
+   `make px4_sitl gazebo-classic_iris__iris`
+4. Terminal 3: `source vision_dashing_ws/sim_environment.sh && ros2 launch load_nodes ros2_sim.launch.py`
+5. Terminal 4: the boat bag for the pad motion, `ros2 bag play tarmem/<folder>`.
+6. Terminal 5: the arming script.
 
 ## 3. Sim vs real values
-| | Sim / mocap sim | Real |
-|---|---|---|
-| Sonar valid range (`ultrasonic_sim.yaml` / `ultrasonic.yaml`) | 0.21-0.38 m (same window as the real HC-SR04) | 0.21-0.38 m |
-| `SENSOR_SWITCH_HEIGHT_M` | 0.38 | 0.38 |
-| `LANDING_GEAR_BELOW_CENTER_M` | 0.165 (legs in the model) | 0.15 |
-| `drone_center_z_ned_m` | 0 (model origin is the centre) | -0.15 |
-The sonar works only in 0.21-0.38 m; above or below it the landing uses the camera height
-(`[SENSOR] sonar invalid/stale below 0.38 m: using the camera height` is expected after touchdown).
+Keep the behaviour-related values the same in sim and real (e.g. the sonar's valid window
+0.21-0.38 m in `ultrasonic_sim.yaml` and `ultrasonic.yaml`, and `SENSOR_SWITCH_HEIGHT_M`),
+so the sim exercises the same sonar coverage and camera/sonar handover. Geometry values
+follow each drone: `LANDING_GEAR_BELOW_CENTER_M` in `landing_sim*.yaml` must match the legs
+in the sim model, and `drone_center_z_ned_m` (mocap_px4_bridge) is 0 in sim, where the
+model origin is already the drone centre.
+The sonar works only inside its window; above or below it the landing uses the camera
+height (`[SENSOR] sonar invalid/stale below ... m: using the camera height` is expected
+after touchdown).
 
 ## 4. Analysis
 Every launch records a bag (`record:=false` to skip); see

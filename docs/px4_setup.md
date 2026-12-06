@@ -78,8 +78,10 @@ topics (mocap arrived at 1 Hz); 1500000 also saturated; 3000000 broke the link.
 
 ## 4. Parameters
 ### Mocap (EKF2 on vision, no GPS/baro/mag)
-Paste `vision_dashing_ws/src/load_nodes/px4/mocap_ekf2.params` in the MAVLink console
-(`param save`, reboot). Key values: `EKF2_EV_CTRL` 11, `EKF2_HGT_REF` 3 (vision),
+Load `vision_dashing_ws/src/load_nodes/px4/mocap_ekf2_qgc.params` in QGroundControl
+(Vehicle Setup > Parameters > Tools > Load from file..., reboot). `gps_ekf2_qgc.params`
+switches back to GPS. (`mocap_ekf2.params` has the same values as console commands, with
+the reason for each.) Key values: `EKF2_EV_CTRL` 11, `EKF2_HGT_REF` 3 (vision),
 `EKF2_GPS_CTRL` 0, `EKF2_BARO_CTRL` 0, `EKF2_RNG_CTRL` 0, `EKF2_MAG_TYPE` 5,
 `EKF2_EV_NOISE_MD` 1, `COM_ARM_WO_GPS` 1.
 * `EKF2_EV_DELAY`: the mocap sample age seen by PX4 (`listener vehicle_visual_odometry`,
