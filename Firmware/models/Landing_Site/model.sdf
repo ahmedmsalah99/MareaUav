@@ -40,14 +40,65 @@
             <size>1.215 1.215 0.05</size>
           </box>
         </geometry>
+        <!-- Matte light grey so the pad doesn't glare next to the boat;
+             the tags keep their own materials -->
+        <material>
+          <ambient>0.72 0.72 0.72 1</ambient>
+          <diffuse>0.80 0.80 0.80 1</diffuse>
+          <specular>0.05 0.05 0.05 1</specular>
+        </material>
       </visual>
     </link>
 
+    <!-- ===================== ADDED: ULISSE hull ===================== -->
+    <!-- The pad (base_link) stays at the model origin. The hull is shifted
+         FORWARD (+x) so the pad ends up over its stern, and DOWN (-z) so
+         the pad sits on its deck. Tune the two values marked TUNE to your mesh. -->
+    <link name="hull_link">
+      <!-- roll 1.5708 = Y-up export fix.
+           yaw 3.1416 = hull turned 180 deg around the pad center:
+             bow now at +Y of the pad frame, rear (transoms) at -Y.
+           The pad and all tags are untouched; only the boat turns under them.
+           Previous orientation (rear at +Y): 0 1.0 -0.05 1.5708 0 0
+           y: -1.0 = pad centered on the big flat deck panel.
+              Pad toward the rear of the panel -> decrease y; toward the front -> increase y.
+           z: -0.05 = deck panel just under the pad, tag face visible on top. -->
+      <pose>0 -1.0 -0.05 1.5708 0 3.1416</pose>
+      <inertial>
+        <mass>1.0</mass>
+        <inertia>
+          <ixx>0.1</ixx><ixy>0</ixy><ixz>0</ixz>
+          <iyy>0.1</iyy><iyz>0</iyz>
+          <izz>0.1</izz>
+        </inertia>
+      </inertial>
+      <collision name="hull_collision">
+        <geometry>
+          <mesh>
+            <uri>model://Landing_Site/ulisse2_simplified_3435.dae</uri>
+            <scale>0.001 0.001 0.001</scale> <!-- mm -> m ; use 0.01 if mesh was in cm -->
+          </mesh>
+        </geometry>
+      </collision>
+      <visual name="hull_visual">
+        <geometry>
+          <mesh>
+            <!-- Colored copy: white hulls, teak decks, navy rails, aluminium beams,
+                 solar-blue top plate. Colors come from the .dae itself, so there is
+                 no <material> override here (one would repaint everything one color). -->
+            <uri>model://Landing_Site/ulisse2_simplified_3435_colored.dae</uri>
+            <scale>0.001 0.001 0.001</scale> <!-- mesh is in mm -->
+          </mesh>
+        </geometry>
+      </visual>
+    </link>
+    <!-- =================== END ADDED: ULISSE hull =================== -->
+
 <!--0.2875 relative distance from the center of the box's rectangle   -->
-	
+
     <model name="Tag0">
       <!-- <pose>0.24925 0 0.026 0 0 0</pose> -->
-      <pose>0.2875 0 0.026 0 0 0</pose> 
+      <pose>0.2875 0 0.026 0 0 0</pose>
       <static>true</static>
       <link name="link_Tag0">
       <pose>0 0 0 1.57 0 0</pose>
@@ -88,7 +139,7 @@
 
 
     <model name="Tag1">
-      <pose>0 0.2875 0.026 0 0 0</pose> 
+      <pose>0 0.2875 0.026 0 0 0</pose>
       <static>true</static>
       <link name="link_Tag1">
       <pose>0 0 0 1.57 0 0</pose>
@@ -168,7 +219,7 @@
     </model>
 
     <model name="Tag3">
-      <pose>0 -0.2875 0.026 0 0 0</pose> 
+      <pose>0 -0.2875 0.026 0 0 0</pose>
       <static>true</static>
       <link name="link_Tag3">
       <pose>0 0 0 1.57 0 0</pose>
@@ -206,7 +257,7 @@
         </visual>
       </link>
     </model>
-    
+
     <model name="Tag4">
       <pose>0.0 0.0 0.026 0 0 0</pose> <!--0.26 relative distance from the center of the box's rectangle   -->
       <static>true</static>
@@ -251,7 +302,7 @@
 
 
     <model name="Tag5">
-      <pose>0.0953 0 0.026 0 0 0</pose> 
+      <pose>0.0953 0 0.026 0 0 0</pose>
       <static>true</static>
       <link name="link_Tag5">
       <pose>0 0 0 1.57 0 0</pose>
@@ -291,7 +342,7 @@
     </model>
 
     <model name="Tag6">
-      <pose>0 0.0953 0.026 0 0 0</pose> 
+      <pose>0 0.0953 0.026 0 0 0</pose>
       <static>true</static>
       <link name="link_Tag6">
       <pose>0 0 0 1.57 0 0</pose>
@@ -331,7 +382,7 @@
     </model>
 
     <model name="Tag7">
-      <pose>-0.0953 0 0.026 0 0 0</pose> 
+      <pose>-0.0953 0 0.026 0 0 0</pose>
       <static>true</static>
       <link name="link_Tag7">
       <pose>0 0 0 1.57 0 0</pose>
@@ -371,7 +422,7 @@
     </model>
 
     <model name="Tag8">
-      <pose>0 -0.0953 0.026 0 0 0</pose> 
+      <pose>0 -0.0953 0.026 0 0 0</pose>
       <static>true</static>
       <link name="link_Tag8">
       <pose>0 0 0 1.57 0 0</pose>
@@ -411,7 +462,7 @@
     </model>
 
 	<model name="Tag9">
-      <pose>0.43 0.43 0.026 0 0 0</pose> 
+      <pose>0.43 0.43 0.026 0 0 0</pose>
       <static>true</static>
       <link name="link_Tag9">
       <pose>0 0 0 1.57 0 0</pose>
@@ -451,7 +502,7 @@
     </model>
 
 	<model name="Tag10">
-      <pose>0.43 -0.43 0.026 0 0 0</pose> 
+      <pose>0.43 -0.43 0.026 0 0 0</pose>
       <static>true</static>
       <link name="link_Tag10">
       <pose>0 0 0 1.57 0 0</pose>
@@ -492,7 +543,7 @@
 
 	<model name="Tag11">
       <!-- <pose>0.24925 0 0.026 0 0 0</pose> -->
-      <pose>-0.43 -0.43 0.026 0 0 0</pose> 
+      <pose>-0.43 -0.43 0.026 0 0 0</pose>
       <static>true</static>
       <link name="link_Tag11">
       <pose>0 0 0 1.57 0 0</pose>
@@ -532,7 +583,7 @@
     </model>
 
 	<model name="Tag12">
-      <pose>-0.43 0.43 0.026 0 0 0</pose> 
+      <pose>-0.43 0.43 0.026 0 0 0</pose>
       <static>true</static>
       <link name="link_Tag12">
       <pose>0 0 0 1.57 0 0</pose>
@@ -572,6 +623,13 @@
     </model>
 
 
+    <!-- ===================== ADDED: hull fixed to pad ===================== -->
+    <joint name="joint_hull" type="fixed">
+      <parent>base_link</parent>
+      <child>hull_link</child>
+    </joint>
+    <!-- =================== END ADDED: hull fixed to pad =================== -->
+
     <joint name="joint_tag0" type="fixed">
       <parent>base_link</parent>
       <child>Tag0::link_Tag0</child>
@@ -589,7 +647,7 @@
       <axis>
         <xyz>1.0 0.0 0.0</xyz>
       </axis>
-    </joint>  
+    </joint>
 
     <joint name="joint_tag2" type="fixed">
       <parent>base_link</parent>
@@ -598,7 +656,7 @@
       <axis>
         <xyz>1.0 0.0 0.0</xyz>
       </axis>
-    </joint> 
+    </joint>
 
 
     <joint name="joint_tag3" type="fixed">
@@ -608,7 +666,7 @@
       <axis>
         <xyz>1.0 0.0 0.0</xyz>
       </axis>
-    </joint> 
+    </joint>
 
 
     <joint name="joint_tag4" type="fixed">
@@ -694,22 +752,29 @@
     </joint>
 
 
-    <plugin name="plugin" filename="libplatformPlugin.so">
-      <ros><namespace>/splash</namespace></ros>   <!-- drone topics under /splash -->
-      <enable_wave_rpy>true</enable_wave_rpy>
-      <roll_n_modes>3</roll_n_modes>
-      <roll_amplitude>0.15</roll_amplitude>
-      <roll_min_frequency>0.5</roll_min_frequency>
-      <roll_max_frequency>1.5</roll_max_frequency>
-      <pitch_n_modes>3</pitch_n_modes>
-      <pitch_amplitude>0.08</pitch_amplitude>
-      <pitch_min_frequency>0.4</pitch_min_frequency>
-      <pitch_max_frequency>1.2</pitch_max_frequency>
-      <yaw_n_modes>2</yaw_n_modes>
-      <yaw_amplitude>0.05</yaw_amplitude>
-      <yaw_min_frequency>0.1</yaw_min_frequency>
-      <yaw_max_frequency>0.5</yaw_max_frequency>
-    </plugin>
+  <!-- <plugin name="plugin" filename="libplatformPlugin.so"/> -->
+  <plugin name="platform_manager" filename="libplatformPlugin.so">
+  <ros><namespace>/splash</namespace></ros>   <!-- drone topics under /splash -->
+    <enable_wave_rpy>true</enable_wave_rpy>
 
-  </model> 
+    <!-- Roll (default: 0.15 rad ≈ 8.6°, 0.5–1.5 rad/s, 3 modes) -->
+    <roll_amplitude>0.08</roll_amplitude>
+    <roll_min_frequency>0.5</roll_min_frequency>
+    <roll_max_frequency>1.5</roll_max_frequency>
+    <roll_n_modes>3</roll_n_modes>
+
+    <!-- Pitch (default: 0.08 rad ≈ 4.6°, 0.4–1.2 rad/s, 3 modes) -->
+    <pitch_amplitude>0.08</pitch_amplitude>
+    <pitch_min_frequency>0.4</pitch_min_frequency>
+    <pitch_max_frequency>1.2</pitch_max_frequency>
+    <pitch_n_modes>3</pitch_n_modes>
+
+    <!-- Yaw (default: 0.05 rad ≈ 2.9°, 0.1–0.5 rad/s, 2 modes) -->
+    <yaw_amplitude>0.05</yaw_amplitude>
+    <yaw_min_frequency>0.1</yaw_min_frequency>
+    <yaw_max_frequency>0.5</yaw_max_frequency>
+    <yaw_n_modes>2</yaw_n_modes>
+  </plugin>
+
+  </model>
 </sdf>

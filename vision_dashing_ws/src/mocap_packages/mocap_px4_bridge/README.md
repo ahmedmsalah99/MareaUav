@@ -1,5 +1,12 @@
 # Mocap-PX4 Bridge
 
+> **MareaUav:** our copy reads `/splash/drone/pose` and publishes
+> `/splash/fmu/in/vehicle_visual_odometry` (`config/params.yaml`), and moves the rigid-body
+> point to the **drone centre**: `drone_center_z_ned_m` (-0.15 = centre 15 cm above the floor;
+> 0 = off, used in sim). The offset is measured on the first mocap sample, so the drone must
+> stand level on the floor when it starts; it assumes the Motive floor is at z = 0. Don't
+> also set PX4's `EKF2_EV_POS_*`. Lab setup: `docs/mocap_lab.md` in the repo root.
+
 <p align="center">
   <img src="./docs/px4-mocap-ros2.png" alt="block diagram"/>
 </p>

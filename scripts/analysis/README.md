@@ -10,21 +10,23 @@ ros2 launch load_nodes ros2_mocap.launch.py bag_prefix:=calm_sea # name the cond
 ros2 launch load_nodes ros2_mocap.launch.py bag_dir:=/media/usb/bags
 ```
 
-Bags go to `<bag_dir>/<bag_prefix>_<YYYY-MM-DD_HH-MM-SS>` (default `~/marea_bags`,
-prefix = mode: `sim`, `sim_mocap`, `mocap`, `sea`), uncompressed. No camera
-images are recorded, so a run is a few MB per minute and fits on the Pi.
-Stop with Ctrl+C once and wait for the recorder to close: it writes
-`metadata.yaml` last. A bag without it can be rebuilt with `ros2 bag reindex <bag>`.
-The topic list is in `vision_dashing_ws/src/load_nodes/launch/recording.launch.py` (included by every experiment launch; the mode comes from `M2M_MODE`).
-In the mocap lab the mocap ground truth (`/splash/drone/pose`, `/splash/pad/pose`)
-is recorded too.
+* **Where:** `<bag_dir>/<bag_prefix>_<YYYY-MM-DD_HH-MM-SS>`.
+  * `bag_dir` default: `~/marea_bags`.
+  * `bag_prefix` default: the mode (`sim`, `sim_mocap`, `mocap`, `sea`, from `M2M_MODE`).
+* **Size:** uncompressed, no camera images: a few MB per minute, fits on the Pi.
+* **Stopping:** Ctrl+C **once** and wait for the recorder to close; it writes
+  `metadata.yaml` last. A bag without it can be rebuilt with `ros2 bag reindex <bag>`.
+* **What is recorded:** the topic list in
+  `vision_dashing_ws/src/load_nodes/launch/recording.launch.py` (included by every
+  experiment launch). In the mocap lab also the mocap ground truth
+  (`/splash/drone/pose`, `/splash/pad/pose`).
 
 Use `bag_prefix` to label the experiment condition (e.g. `calm_sea`, `rough_sea`,
 `no_spa`): `compare_runs.py` groups runs by it.
 
 ## Analysis (on the PC)
 Needs ROS 2 (to read bags) and the workspace sourced (for our message types),
-plus numpy, matplotlib, PyYAML.
+plus numpy, matplotlib, PyYAML (scipy optional, for Welch spectra).
 
 ```bash
 source /opt/ros/humble/setup.bash && source vision_dashing_ws/install/setup.bash
@@ -49,6 +51,46 @@ python3 scripts/analysis/compare_runs.py ~/marea_bags -o ~/thesis/figures
 | `go_nogo.pdf` | raw GO, vote fraction and latched GO over the landing |
 | `compare_*.pdf` | box plots per condition (compare_runs.py) |
 | `compare_touchdown.pdf` | all runs' touchdown points on one pad-centred plot, one colour per condition, x = mean |
+
+#### Research figures (`research_plots.py`)
+Made by the same `analyze_run.py` command (no separate script); all figures, old and new,
+share one research style.
+Colour-blind-safe palette with distinct line styles (readable in black and white),
+landing states shaded, mission events numbered 1..n (start, HOLD, COMP, GO, touchdown)
+on the time plots and on the path.
+
+| File | Content |
+|---|---|
+| `trajectory_3d.pdf` | top view + 3-D path: PX4 estimate, setpoint, pad truth, numbered events |
+| `position_tracking.pdf` / `position_tracking_landing.pdf` | x, y, z setpoint vs estimate, whole flight / zoom on the landing |
+| `velocity_tracking.pdf` | v_x, v_y, v_z setpoint vs estimate |
+| `attitude.pdf` | drone roll, pitch, yaw (PX4 estimate) [deg] |
+| `tracking_error.pdf` | horizontal / vertical tracking error over time and RMS per landing state |
+| `vision_quality.pdf` | number of detected tags, horizontal and vertical drone-pad distance from vision vs truth |
+| `height_sources.pdf` | height above the pad: camera, sonar (valid), truth, camera/sonar handover height |
+| `pad_motion.pdf` | sea state: pad heave, roll, pitch over time with their power spectra (peak frequency) |
+| `heave_prediction.pdf` | heave estimate and prediction vs truth; prediction error against the truth at t + horizon |
+| `spa_prediction.pdf` | pad roll/pitch: SPA estimate and prediction vs truth |
+| `relative_motion.pdf` | drone-pad relative height and vertical speed over the landing, GO and touchdown marked |
+| `link_quality.pdf` | time between messages (rate, p99, max gap) of PX4 odometry, vision, sonar, mocap |
+| `compare_vs_sea_state.pdf` | (compare_runs) touchdown error, relative v_z, landing time, COMP tracking vs pad heave std |
+
+They need these recorded topics (all in `recording.launch.py`): `fmu/out/vehicle_odometry`,
+`fmu/in/trajectory_setpoint`, `platform_center/n_tags` (AprilTag node), the heave/SPA topics and, for truth, the mocap poses.
+A figure whose data is missing is skipped.
+
+Extra metrics: `pad_heave_std_m`, `pad_roll_std_deg`, `pad_pitch_std_deg`, `pad_heave_peak_hz`
+(sea state), `track_xy/z_rms_{all,comp,hold}_m` (setpoint tracking), `tags_mean`,
+`pad_seen_fraction`, `heave_est_rms_m`, `heave_pred_rms_m`, and for SPA (pad roll/pitch)
+`spa_{roll,pitch}_{est,pred}_{rms,max}_deg` (prediction compared with the truth at
+t + `spa_horizon_s`). The LaTeX table also shows the pad heave std per condition.
+
+#### Multi-run statistics (`compare_runs.py`)
+* `stats_by_condition.csv`: n, mean, std, median, min, max of **every** numeric metric,
+  per condition and over all runs.
+* `stats_table.tex`: the same for the main metrics (landing time, touchdown error, relative
+  v_z, COMP tracking, vision, sonar, heave and SPA prediction, sea state), as a `booktabs`
+  table: Mean ± SD, Median, Min, Max per condition (`\usepackage{booktabs}`).
 
 `summary_table.tex` is a `booktabs` table (mean ± std per condition): add
 `\usepackage{booktabs}` and `\input{summary_table.tex}`.

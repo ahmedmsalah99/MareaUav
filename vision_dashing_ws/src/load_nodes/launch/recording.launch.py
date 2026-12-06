@@ -42,7 +42,7 @@ _COMMON = [
     'vision_position_estimate', 'local_position_sp', 'actual_task', 'landing/diagnostics',
     'mission/ready', 'drone_state', 'safety', 'safety_ack', 'mocap_boundaries/input_setpoint',
     # Pad estimate (vision) and pad truth where available
-    'platform_center', 'platform_center_gt', 'rescue', 'platRob', 'nav_pose', 'Landing_Site/pose',
+    'platform_center', 'platform_center_gt', 'platform_center/n_tags', 'rescue', 'platRob', 'nav_pose', 'Landing_Site/pose',
     # Sonar
     'ultrasonic/sonar', 'UltrasonicSensor/platform', 'UltrasonicSensor/raw',
     # Sea state

@@ -31,6 +31,7 @@ STAMP = re.compile(r'_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}$')
 
 # Columns of the LaTeX summary table: (metric, header, format).
 TABLE = [
+    ('pad_heave_std_m', 'Pad heave std [cm]', 'cm'),
     ('landed', 'Success [\\%]', '{:.0f}'),
     ('landing_time_s', 'Landing time [s]', '{:.1f}'),
     ('touch_xy_error_m', 'Touchdown $|e_{xy}|$ [cm]', 'cm'),
@@ -39,6 +40,66 @@ TABLE = [
     ('vision_xy_err_rms_m', 'Vision RMS [cm]', 'cm'),
     ('sonar_noise_std_m', 'Sonar std [cm]', 'cm'),
 ]
+
+
+# Metrics in the statistics table (stats_table.tex): (metric, label, scale, unit).
+STATS = [
+    ('landing_time_s', 'Landing time', 1, 's'),
+    ('touch_xy_error_m', 'Touchdown horizontal error', 100, 'cm'),
+    ('touch_rel_vz_mps', 'Relative $v_z$ at contact', 1, 'm/s'),
+    ('go_to_touch_s', 'GO to touchdown', 1, 's'),
+    ('comp_gap_std_m', 'COMP gap std', 100, 'cm'),
+    ('track_xy_rms_comp_m', 'COMP horizontal tracking RMS', 100, 'cm'),
+    ('track_z_rms_comp_m', 'COMP vertical tracking RMS', 100, 'cm'),
+    ('vision_xy_err_rms_m', 'Vision horizontal RMS', 100, 'cm'),
+    ('pad_seen_fraction', 'Pad seen (frames)', 100, '\\%'),
+    ('sonar_noise_std_m', 'Sonar noise std', 100, 'cm'),
+    ('heave_pred_rms_m', 'Heave prediction RMS', 100, 'cm'),
+    ('spa_roll_pred_rms_deg', 'SPA roll prediction RMS', 1, 'deg'),
+    ('spa_pitch_pred_rms_deg', 'SPA pitch prediction RMS', 1, 'deg'),
+    ('pad_heave_std_m', 'Pad heave std (sea state)', 100, 'cm'),
+    ('pad_roll_std_deg', 'Pad roll std (sea state)', 1, 'deg'),
+]
+STAT_NAMES = ['n', 'mean', 'std', 'median', 'min', 'max']
+
+
+def stats(vals):
+    v = np.array([x for x in vals if isinstance(x, (int, float)) and not math.isnan(x)], dtype=float)
+    if len(v) == 0:
+        return dict(n=0, mean=np.nan, std=np.nan, median=np.nan, min=np.nan, max=np.nan)
+    return dict(n=len(v), mean=float(v.mean()), std=float(v.std(ddof=1)) if len(v) > 1 else 0.0,
+                median=float(np.median(v)), min=float(v.min()), max=float(v.max()))
+
+
+def write_stats(runs, by, groups, out):
+    """stats_by_condition.csv: n/mean/std/median/min/max of EVERY numeric metric per condition
+    (and 'all'); stats_table.tex: the same for the STATS metrics, as a booktabs table."""
+    numeric = [k for k in runs[0] if k != 'group' and isinstance(runs[0].get(k), (int, float))]
+    cols = groups + (['all'] if len(groups) > 1 else [])
+    sets = dict(by, all=runs)
+    with open(os.path.join(out, 'stats_by_condition.csv'), 'w', newline='') as f:
+        w = csv.writer(f)
+        w.writerow(['metric', 'condition'] + STAT_NAMES)
+        for k in numeric:
+            for g in cols:
+                st = stats([r.get(k) for r in sets[g]])
+                w.writerow([k, g] + [st[n] for n in STAT_NAMES])
+    f1 = lambda x: '--' if np.isnan(x) else f'{x:.2f}' if abs(x) < 10 else f'{x:.1f}'
+    lines = ['\\begin{tabular}{llrcccc}', '\\toprule',
+             'Metric & Condition & $n$ & Mean $\\pm$ SD & Median & Min & Max \\\\', '\\midrule']
+    for key, label, k, unit in STATS:
+        rows = [(g, stats([r.get(key) for r in sets[g]])) for g in cols]
+        rows = [(g, st) for g, st in rows if st['n'] > 0]
+        for i, (g, st) in enumerate(rows):
+            name = f'{label} [{unit}]' if i == 0 else ''
+            lines.append(f"{name} & {g.replace('_', chr(92) + '_')} & {st['n']} & "
+                         f"{f1(st['mean'] * k)} $\\pm$ {f1(st['std'] * k)} & {f1(st['median'] * k)} & "
+                         f"{f1(st['min'] * k)} & {f1(st['max'] * k)} \\\\")
+        if rows:
+            lines.append('\\addlinespace')
+    lines += ['\\bottomrule', '\\end{tabular}']
+    with open(os.path.join(out, 'stats_table.tex'), 'w') as f:
+        f.write('\n'.join(lines) + '\n')
 
 
 def find_bags(paths):
@@ -101,6 +162,7 @@ def main():
 
     groups = sorted({r['group'] for r in runs})
     by = {g: [r for r in runs if r['group'] == g] for g in groups}
+    write_stats(runs, by, groups, a.out)
 
     # LaTeX table: mean +/- std per group (\usepackage{booktabs}).
     lines = ['\\begin{tabular}{l' + 'c' * len(TABLE) + '}', '\\toprule',
@@ -128,6 +190,24 @@ def main():
         fig.savefig(os.path.join(a.out, f'compare_{key}.pdf'))
         plt.close(fig)
 
+    # Performance against the disturbance (sea state): one point per run, one colour per condition.
+    pairs = [('touch_xy_error_m', 'Touchdown $|e_{xy}|$ [cm]', 100), ('touch_rel_vz_mps', 'Relative $v_z$ at contact [m/s]', 1),
+             ('landing_time_s', 'Landing time [s]', 1), ('track_z_rms_comp_m', 'COMP height tracking RMS [cm]', 100)]
+    xs = {g: np.array([r.get('pad_heave_std_m', np.nan) for r in by[g]], float) * 100 for g in groups}
+    if any(np.any(np.isfinite(v)) for v in xs.values()):
+        fig, axes = plt.subplots(2, 2, figsize=(plots.W, plots.W * 0.62))
+        for ax, (key, label, k) in zip(axes.flat, pairs):
+            for i, g in enumerate(groups):
+                y = np.array([r.get(key, np.nan) for r in by[g]], float) * k
+                ax.plot(xs[g], y, 'os^Dv'[i % 5], ms=4, alpha=0.85, label=g)
+            ax.set_ylabel(label, fontsize=8)
+        for ax in axes[-1]:
+            ax.set_xlabel('pad heave std [cm]')
+        axes[0, 0].legend(fontsize=7)
+        fig.tight_layout()
+        fig.savefig(os.path.join(a.out, 'compare_vs_sea_state.pdf'))
+        plt.close(fig)
+
     # Touchdown positions of all runs on one pad-centred plot, one colour per condition.
     pts = {g: ([r.get('touch_dx_m', np.nan) for r in by[g]], [r.get('touch_dy_m', np.nan) for r in by[g]]) for g in groups}
     if any(np.any(~np.isnan(np.asarray(dx, float))) for dx, _ in pts.values()):
@@ -136,7 +216,7 @@ def main():
         fig.savefig(os.path.join(a.out, 'compare_touchdown.pdf'))
         plt.close(fig)
 
-    print(f'{len(runs)} runs in {len(groups)} groups -> {a.out}/ (all_runs.csv, summary_table.tex, compare_*.pdf incl. compare_touchdown.pdf)')
+    print(f'{len(runs)} runs in {len(groups)} groups -> {a.out}/ (all_runs.csv, stats_by_condition.csv, stats_table.tex, summary_table.tex, compare_*.pdf incl. compare_touchdown.pdf, compare_vs_sea_state.pdf)')
 
 
 if __name__ == '__main__':

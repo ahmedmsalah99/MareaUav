@@ -1,35 +1,23 @@
-# Bridge between ROS 2 and LCM #
+# px4_bridge
 
-This ROS 2 package allows the communication with the guidance controller. The guidance controller is composed of independent modules communicating with each other through Lightweight Communications and Marshalling middleware (LCM).
-The guidance controller takes as input: absolute state of the drone, data coming from the vision system and data coming from ultrasonic sensor.
+PX4 <-> ROS 2 glue (pure ROS 2, under the `/splash` namespace). Node: `bridge_node`,
+started by every experiment launch. Details at the top of `src/bridge_node.cpp`.
 
-To run the bridge:
+## What it does
+* `fmu/out/vehicle_odometry` (NED) -> `vision_position_estimate` (ENU) for the guidance.
+* `/ulisse/nav_filter/data` -> `nav_pose` (pad pose, lat/lon -> local).
+* `local_position_sp` (guidance, ENU) -> `fmu/in/trajectory_setpoint` (NED) and the
+  offboard heartbeat `fmu/in/offboard_control_mode` every 50 ms.
+* `actual_task` -> `drone_state` (for fsm_raspicam).
+* **Safety** (all modes), from `fmu/out/manual_control_setpoint` (`aux2` = RC channel 5,
+  `RC_MAP_AUX2`): -1 Manual, 0 Hold (stream paused, Hold requested every 0.5 s),
+  +1 Land. **LAND latch** while armed on: mocap boundary breach
+  (`mocap_boundaries/input_setpoint`), switch at Land, or PX4 already in Land: heartbeat
+  and setpoints stop and LAND is sent every 0.5 s (until disarm for a breach).
+* **Offboard start** (real drone, `M2M_MODE` 1/2): after the pilot arms, requests offboard
+  while `mission/ready` is true, the "offboard allowed" switch (`aux1`, `RC_MAP_AUX1`) is
+  on, setpoints are fresh and nothing is latched; once in offboard it stops asking.
+  `RC_MAP_OFFB_SW` must be 0.
 
-```
-ros2 run px4_bridge bridge_node
-```
-The package subscribes and publishes to ROS 2 topics and it publishes onto LCM topics.
-
-## Ros2 Topics Subscription:
-- `/mavros/local_position/odom` (type: `nav_msgs/Odometry`, local position and velocity of the drone)
-- `/mavros/state` (type: `mavros_msgs/State`, state of the drone)
-- `/mavros/extended_state` (type: `mavros_msgs/ExtendedState`, status of the drone)
-- `/platform_center` (type: `geometry_msgs/TransformStamped`, information coming from the vision system)
-
-These topics allow to take information coming from the PX4(via mavros) and from the vision system.
-
-## Ros2 Topics Publication:
-- `/mavros/setpoint_position/local` (type: `geometry_msgs/PoseStamped`, position setpoint to send to the PX4)
-- `/mavros/setpoint_velocity/cmd_vel` (type: `geometry_msgs/TwistStamped`, velocity setpoint to send to the PX4)
-
-These topics allows to send position/velocity setpoints to the PX4. This setpoints are the output of the guidance controller.
-
-## LCM Topics Publication:
-- `apriltag_vision_system` ( relative pose between platform and drone)
-- `vision_position_estimate` (position and velocity of the drone)
-- `state` (state of the drone)
-
-These topics are the input of the guidance controller. With this information, the guidance controller is able to generate position/velocity setpoints 
-based on the actual data..
-
-
+Reads PX4's `fmu/out/vehicle_status_v1` (PX4 1.16 versioned topic) and
+`fmu/out/vehicle_land_detected`. Log lines start with `[SAFETY]`.

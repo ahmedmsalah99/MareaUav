@@ -1,0 +1,128 @@
+<?xml version="1.0" ?>
+<sdf version="1.5">
+  <world name="default">
+    <!-- Key light: warm, bright sun from a ~30 deg elevation, casts shadows.
+         (replaces <include><uri>model://sun</uri></include>) -->
+    <light name="sun" type="directional">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>1.0 0.97 0.90 1</diffuse>
+      <specular>0.35 0.35 0.35 1</specular>
+      <attenuation>
+        <range>1000</range>
+        <constant>0.9</constant>
+        <linear>0.01</linear>
+        <quadratic>0.001</quadratic>
+      </attenuation>
+      <direction>-0.45 0.35 -0.82</direction>
+    </light>
+
+    <!-- Fill light: cool, soft, from the opposite side, no shadows.
+         Lifts the shadowed faces so colors don't look flat or muddy. -->
+    <light name="fill" type="directional">
+      <cast_shadows>false</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>0.50 0.53 0.60 1</diffuse>
+      <specular>0.05 0.05 0.05 1</specular>
+      <attenuation>
+        <range>1000</range>
+        <constant>0.9</constant>
+        <linear>0.01</linear>
+        <quadratic>0.001</quadratic>
+      </attenuation>
+      <direction>0.5 -0.4 -0.6</direction>
+    </light>
+
+    <!-- A ground plane -->
+    <!--<include>
+      <uri>model://ground_plane</uri>
+    </include>
+    <include>-->
+   <!-- An asphalt plane -->
+    <!--<include>
+      <uri>model://asphalt_plane</uri>
+    </include>-->
+    <include>
+      <uri>model://iris</uri>
+      <pose>-2 2 0.05 0 0 1.57</pose>
+      <!-- <pose>0 2 0.175 0 0 1.5708</pose> -->
+      <!-- <pose>0 0 2.83 0 0 1.14</pose> -->
+    </include>
+
+    <!--Load Landing Platform  -->
+    <include>
+      <uri>model://Landing_Site</uri>
+      <pose>0.0 0 1.0 0.15 0 0</pose>
+      <!-- <pose>0 -1.5 0.2 0 0 0</pose> -->
+    </include>
+
+    <!--Load approximated target position -->
+    <include>
+      <uri>model://Target_Position</uri>
+      <pose>25 38 0 0 0 0</pose>
+    </include>
+
+    <!--Load Rescue Target  -->
+    <include>
+      <uri>model://Rescue_target</uri>
+      <pose>24.0 47.5 0.05 0 0 0</pose>
+    </include>
+
+    <!--Load Drone Payload  -->
+    <include>
+      <uri>model://Payload</uri>
+      <pose>0 -0.13 -2.07 -0.02 0 0 0 0</pose>
+    </include>
+
+	<!--Floor-->
+	<include>
+	  <uri>model://my_ground_plane</uri>
+	</include>
+	<!--Ceiling + scene lighting (only one <scene> block is allowed per world) -->
+	<scene>
+	  <ambient>0.55 0.55 0.58 1</ambient>   <!-- default is 0.4: brighter, less murky colors -->
+	  <background>0.62 0.75 0.88 1</background>
+	  <shadows>true</shadows>
+	  <sky>
+	    <clouds>
+	      <speed>12</speed>
+	    </clouds>
+	  </sky>
+	</scene>
+
+    <physics name='default_physics' default='0' type='ode'>
+      <gravity>0 0 -9.8066</gravity>
+      <ode>
+        <solver>
+          <type>quick</type>
+          <iters>10</iters>
+          <sor>1.3</sor>
+          <use_dynamic_moi_rescaling>0</use_dynamic_moi_rescaling>
+        </solver>
+        <constraints>
+          <cfm>0</cfm>
+          <erp>0.2</erp>
+          <contact_max_correcting_vel>100</contact_max_correcting_vel>
+          <contact_surface_layer>0.001</contact_surface_layer>
+        </constraints>
+      </ode>
+      <max_step_size>0.004</max_step_size>
+      <real_time_factor>1</real_time_factor>
+      <real_time_update_rate>250</real_time_update_rate>
+      <magnetic_field>6.0e-6 2.3e-5 -4.2e-5</magnetic_field>
+    </physics>
+    <!--
+    <gui fullscreen='0'>
+      <camera name='user_camera'>
+        <pose>5.4634 -5.46339 2.17586 0 0.275643 2.35619</pose>
+        <view_controller>orbit</view_controller>
+        <projection_type>perspective</projection_type>
+        <track_visual>
+          <name>iris</name>
+          <use_model_frame>1</use_model_frame>
+        </track_visual>
+      </camera>
+    </gui>
+  -->
+  </world>
+</sdf>

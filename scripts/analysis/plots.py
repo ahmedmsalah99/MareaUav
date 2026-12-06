@@ -20,6 +20,15 @@ plt.rcParams.update({
     'savefig.bbox': 'tight', 'pdf.fonttype': 42,
 })
 W = 6.3
+# One research style for every figure (single run and comparisons): colour-blind-safe
+# Okabe-Ito palette, and distinct line styles so the figures also read in black and white.
+OKABE = ['#0072B2', '#D55E00', '#009E73', '#CC79A7', '#E69F00', '#56B4E9', '#000000', '#F0E442']
+plt.rcParams.update({'axes.prop_cycle': plt.cycler(color=OKABE), 'lines.linewidth': 1.1,
+                     'axes.spines.top': False, 'axes.spines.right': False})
+EST = dict(color=OKABE[0], lw=1.2)                 # drone / estimate
+SP = dict(color=OKABE[1], lw=1.0, ls='--')          # setpoint / prediction
+TRUTH = dict(color='k', lw=1.0, ls='-')             # ground truth
+PAD = dict(color=OKABE[2], lw=1.1, ls='-.')         # pad
 STATE_COLORS = {'INIT': '#dddddd', 'HOLD': '#cfe2f3', 'DESC': '#d9ead3', 'ASCE': '#fff2cc',
                 'COMP': '#f4cccc', 'LAND': '#d9d2e9', 'LANDING_DONE': '#b6d7a8', 'ABORT': '#ea9999'}
 
@@ -53,10 +62,10 @@ def trajectory_top(s, out_dir, polygon=None):
     if polygon is not None:
         poly = np.vstack([polygon, polygon[:1]])
         ax.plot(poly[:, 0], poly[:, 1], 'k--', lw=1, label='Mocap area')
-    ax.plot(d['x'], d['y'], lw=1.2, label='Drone')
+    ax.plot(d['x'], d['y'], label='Drone', **EST)
     if p is not None:
-        ax.plot(p['x'], p['y'], lw=1.2, label='Pad')
-    ax.plot(d['x'][:1], d['y'][:1], 'o', ms=4, color='C0')
+        ax.plot(p['x'], p['y'], label='Pad', **PAD)
+    ax.plot(d['x'][:1], d['y'][:1], 'o', ms=4, color=EST['color'])
     ax.set_xlabel('x (east) [m]'); ax.set_ylabel('y (north) [m]'); ax.set_aspect('equal'); ax.legend()
     return _save(fig, out_dir, 'trajectory_top')
 
@@ -68,14 +77,14 @@ def height_states(s, out_dir):
     t0 = _t0(s)
     fig, (a1, a2) = plt.subplots(2, 1, figsize=(W, 3.8), sharex=True)
     _shade_states(a1, s, t0)
-    a1.plot(d['t'] - t0, d['z'], lw=1.1, label='Drone')
+    a1.plot(d['t'] - t0, d['z'], label='Drone', **EST)
     if p is not None:
-        a1.plot(p['t'] - t0, p['z'], lw=1.1, label='Pad')
-    a1.set_ylabel('z [m]'); a1.legend(ncol=4, loc='upper right')
+        a1.plot(p['t'] - t0, p['z'], label='Pad', **PAD)
+    a1.set_ylabel('z [m]'); a1.legend(ncol=6, fontsize=6.5, loc='lower left', bbox_to_anchor=(0, 1.02))
     if p is not None:
         gap = d['z'] - interp(p, 'z', d['t'])
         _shade_states(a2, s, t0)
-        a2.plot(d['t'] - t0, gap, lw=1.1, color='C3')
+        a2.plot(d['t'] - t0, gap, **EST)
         a2.set_ylabel('drone - pad [m]')
     t_touch, method = detect_touchdown(s)
     if not np.isnan(t_touch):
@@ -101,10 +110,12 @@ def vision_error(s, out_dir):
     else:
         return None
     fig, (a1, a2) = plt.subplots(2, 1, figsize=(W, 3.6), sharex=True)
-    a1.plot(vis['t'] - t0, vis['x'], '.', ms=2, label='AprilTag x'); a1.plot(vis['t'] - t0, tx, lw=1, label=f'{ref} x')
-    a1.plot(vis['t'] - t0, vis['y'], '.', ms=2, label='AprilTag y'); a1.plot(vis['t'] - t0, ty, lw=1, label=f'{ref} y')
+    a1.plot(vis['t'] - t0, vis['x'], '.', ms=2, color=OKABE[0], label='AprilTag x')
+    a1.plot(vis['t'] - t0, tx, color=OKABE[0], lw=1, ls='-', label=f'{ref} x')
+    a1.plot(vis['t'] - t0, vis['y'], '^', ms=1.5, color=OKABE[1], label='AprilTag y')
+    a1.plot(vis['t'] - t0, ty, color=OKABE[1], lw=1, ls='--', label=f'{ref} y')
     a1.set_ylabel('drone to pad [m]'); a1.legend(ncol=2)
-    a2.plot(vis['t'] - t0, np.hypot(vis['x'] - tx, vis['y'] - ty), '.', ms=2, color='C3')
+    a2.plot(vis['t'] - t0, np.hypot(vis['x'] - tx, vis['y'] - ty), '.', ms=2, color=OKABE[1])
     a2.set_ylabel('horizontal error [m]'); a2.set_xlabel('time [s]')
     return _save(fig, out_dir, 'vision_error')
 
@@ -119,7 +130,7 @@ def sonar_vs_truth(s, out_dir):
     sat = valid & (son['z'] >= sm['max_reading'] - 0.01) if sm and sm['saturated_fraction'] > 0 else np.zeros_like(valid)
     fig, ax = plt.subplots(figsize=(W, 2.4))
     if p is not None and d is not None:
-        ax.plot(d['t'] - t0, d['z'] - interp(p, 'z', d['t']), lw=1, color='k', label='Truth (drone - pad)')
+        ax.plot(d['t'] - t0, d['z'] - interp(p, 'z', d['t']), label='Truth (drone - pad)', **TRUTH)
     ax.plot(son['t'][valid & ~sat] - t0, son['z'][valid & ~sat], '.', ms=2, label='Sonar')
     if np.any(sat):
         ax.plot(son['t'][sat] - t0, son['z'][sat], '.', ms=2, color='C1', label='Sonar (saturated)')
@@ -140,7 +151,7 @@ def sonar_calibration(s, out_dir):
     lo, hi = float(np.min(sm['truth'])), float(np.max(sm['truth']))
     xs = np.array([lo, hi])
     a1.plot(xs, xs, 'k--', lw=1, label='ideal')
-    a1.plot(xs, scale * xs + offset, 'C3', lw=1.2, label=f'fit: {scale:.3f} h {offset:+.3f}')
+    a1.plot(xs, scale * xs + offset, label=f'fit: {scale:.3f} h {offset:+.3f}', **SP)
     a1.set_xlabel('truth height [m]'); a1.set_ylabel('sonar [m]'); a1.legend(loc='upper left')
     resid = sm['sonar'] - (scale * sm['truth'] + offset)
     a2.hist(resid * 100, bins=40, color='C0')
@@ -163,7 +174,7 @@ def sonar_timing_fig(s, out_dir):
         a1.plot(t[~ok] - t0, np.zeros(np.sum(~ok)), 'x', ms=3, color='C3', label='no valid echo')
     son = s.get('sonar')
     if son is not None and len(son['t']):
-        a1.plot(son['t'] - t0, son['z'], lw=1, color='k', label='filtered')
+        a1.plot(son['t'] - t0, son['z'], label='filtered', **TRUTH)
     a1.set_ylabel('distance [m]'); a1.set_xlabel('time [s]'); a1.legend(ncol=3, fontsize=7)
     a2.hist(np.diff(t) * 1e3, bins=60, color='C0')
     a2.set_yscale('log'); a2.set_xlabel('time between measurements [ms]'); a2.set_ylabel('count')
@@ -219,11 +230,11 @@ def heave(s, out_dir):
     fig, ax = plt.subplots(figsize=(W, 2.4))
     if s.get('pad') is not None:
         pz = s['pad']['z']
-        ax.plot(s['pad']['t'] - t0, pz - np.nanmean(pz), lw=1, color='k', label='Pad truth (mean removed)')
-    ax.plot(hp['t'] - t0, hp['v'], lw=1, label='Heave estimate')
+        ax.plot(s['pad']['t'] - t0, pz - np.nanmean(pz), label='Pad truth (mean removed)', **TRUTH)
+    ax.plot(hp['t'] - t0, hp['v'], label='Heave estimate', **EST)
     if s.get('heave/prediction_position') is not None:
         pr = s['heave/prediction_position']
-        ax.plot(pr['t'] - t0, pr['v'], lw=1, ls='--', label='Heave prediction')
+        ax.plot(pr['t'] - t0, pr['v'], label='Heave prediction', **SP)
     ax.set_ylabel('heave [m]'); ax.set_xlabel('time [s]'); ax.legend(ncol=3)
     return _save(fig, out_dir, 'heave')
 
@@ -236,10 +247,10 @@ def go_nogo(s, out_dir):
     fig, ax = plt.subplots(figsize=(W, 2.2))
     _shade_states(ax, s, t0)
     t = diag['t'] - t0
-    ax.step(t, diag['raw_go'], where='post', lw=0.8, label='raw GO')
+    ax.step(t, diag['raw_go'], where='post', lw=0.8, ls=':', color=OKABE[6], label='raw GO')
     if 'vote_fraction' in diag:
-        ax.plot(t, diag['vote_fraction'], lw=1, label='vote fraction')
-    ax.step(t, diag.get('landing_go', np.zeros_like(t)), where='post', lw=1.4, label='GO (latched)')
+        ax.plot(t, diag['vote_fraction'], label='vote fraction', **SP)
+    ax.step(t, diag.get('landing_go', np.zeros_like(t)), where='post', lw=1.4, color=OKABE[0], label='GO (latched)')
     ax.set_ylim(-0.05, 1.05); ax.set_xlabel('time [s]'); ax.legend(ncol=4, loc='upper left')
     return _save(fig, out_dir, 'go_nogo')
 
