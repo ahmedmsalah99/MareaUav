@@ -10,14 +10,16 @@ ros2 launch load_nodes ros2_mocap.launch.py bag_prefix:=calm_sea # name the cond
 ros2 launch load_nodes ros2_mocap.launch.py bag_dir:=/media/usb/bags
 ```
 
-Bags go to `<bag_dir>/<bag_prefix>_<YYYY-MM-DD_HH-MM-SS>` (default `~/marea_bags`,
-prefix = mode: `sim`, `sim_mocap`, `mocap`, `sea`), uncompressed. No camera
-images are recorded, so a run is a few MB per minute and fits on the Pi.
-Stop with Ctrl+C once and wait for the recorder to close: it writes
-`metadata.yaml` last. A bag without it can be rebuilt with `ros2 bag reindex <bag>`.
-The topic list is in `vision_dashing_ws/src/load_nodes/launch/recording.launch.py` (included by every experiment launch; the mode comes from `M2M_MODE`).
-In the mocap lab the mocap ground truth (`/splash/drone/pose`, `/splash/pad/pose`)
-is recorded too.
+* **Where:** `<bag_dir>/<bag_prefix>_<YYYY-MM-DD_HH-MM-SS>`.
+  * `bag_dir` default: `~/marea_bags`.
+  * `bag_prefix` default: the mode (`sim`, `sim_mocap`, `mocap`, `sea`, from `M2M_MODE`).
+* **Size:** uncompressed, no camera images: a few MB per minute, fits on the Pi.
+* **Stopping:** Ctrl+C **once** and wait for the recorder to close; it writes
+  `metadata.yaml` last. A bag without it can be rebuilt with `ros2 bag reindex <bag>`.
+* **What is recorded:** the topic list in
+  `vision_dashing_ws/src/load_nodes/launch/recording.launch.py` (included by every
+  experiment launch). In the mocap lab also the mocap ground truth
+  (`/splash/drone/pose`, `/splash/pad/pose`).
 
 Use `bag_prefix` to label the experiment condition (e.g. `calm_sea`, `rough_sea`,
 `no_spa`): `compare_runs.py` groups runs by it.
