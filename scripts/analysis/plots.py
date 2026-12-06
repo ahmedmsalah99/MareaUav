@@ -59,7 +59,11 @@ def legend_above(fig):
         if ax.get_legend() is not None:
             ax.get_legend().remove()
     if seen:
-        top = max(ax.get_position().y1 for ax in fig.axes)
+        # above everything drawn in the axes area (titles, tick labels), not just the frames
+        fig.canvas.draw()
+        r = fig.canvas.get_renderer()
+        inv = fig.transFigure.inverted()
+        top = max(inv.transform(ax.get_tightbbox(r).corners())[:, 1].max() for ax in fig.axes)
         fig.legend(list(seen.values()), list(seen.keys()), loc='lower left',
                    bbox_to_anchor=(0.02, top + 0.01), ncol=min(5, len(seen)), fontsize=6.5,
                    frameon=False, columnspacing=1.0, handlelength=1.8)
