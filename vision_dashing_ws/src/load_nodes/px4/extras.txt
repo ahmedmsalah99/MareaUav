@@ -2,7 +2,8 @@
 #   /fs/microsd/etc/extras.txt        (on the card: etc/extras.txt)
 # PX4 runs it at the end of every boot, so the namespace below is permanent.
 #
-# Restarts the uXRCE-DDS client with the 'splash' namespace, so every PX4 topic
+# Starts the external barometer (LPS33HW, external I2C bus 1, address 0x5D) and
+# restarts the uXRCE-DDS client with the 'splash' namespace, so every PX4 topic
 # is /splash/fmu/... (avoids clashes with other drones in the lab).
 #
 # EDIT BEFORE USE: the serial port and baud must match what the Pi's agent uses.
@@ -13,5 +14,6 @@
 #     our topics; 3000000 broke the link in our tests.
 # Keep UXRCE_DDS_CFG set to that port: PX4 starts the client first, this file
 # then restarts it with the namespace.
+lps33hw -X -b 1 -a 0x5D start
 uxrce_dds_client stop
 uxrce_dds_client start -t serial -d /dev/ttyS2 -b 2000000 -n splash
