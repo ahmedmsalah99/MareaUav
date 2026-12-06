@@ -82,24 +82,35 @@ velocities and angular rates. Bags in `tarmem/`:
 | `ulisse_rosbag2_holding_SS2_humble_scaled` | SS2 | scaled: the boat no longer travels (surge/sway/yaw removed), heave amount changed |
 | `ulisse_rosbag2_holding_SS2_humble_scaled2` | SS2 | scaled again with other factors (heave amount changed) |
 
-`_humble`: converted from Jazzy with `scripts/convert_bag_jazzy_to_humble.py`.
-`_scaled*`: made with `scripts/scale_bag_rates.py`, which scales each motion field on its own
-(`--scale-x-vel`, `--scale-y-vel`, `--scale-heave-vel`, `--bias-heave-vel`,
-`--scale-roll-rate`, `--scale-pitch-rate`, `--scale-yaw-rate`) and leaves the rest untouched.
+#### How the bags were made
+Both scripts need the `rosbags` Python package (`pip install rosbags`), no ROS sourcing.
+
+**Jazzy -> Humble** (`_humble`): the bags were recorded on ROS 2 Jazzy, whose bag format
+Humble can't read. The script rewrites the metadata/storage for Humble and copies the
+messages unchanged:
+```bash
+python3 scripts/convert_bag_jazzy_to_humble.py <jazzy_bag> <humble_bag>     # output must not exist
+```
+
+**Scaling** (`_scaled`, `_scaled2`): `scripts/scale_bag_rates.py` multiplies chosen motion
+fields of the boat messages and leaves everything else as recorded. Factor 0 removes a
+motion (0 on surge, sway and yaw rate = the boat stops travelling); the heave factor sets
+how much the pad goes up and down:
+```bash
+python3 scripts/scale_bag_rates.py <input_bag> <output_bag> \
+    --scale-x-vel 0 --scale-y-vel 0 --scale-yaw-rate 0 \
+    --bias-heave-vel <b> --scale-heave-vel <k> \
+    [--scale-roll-rate <r>] [--scale-pitch-rate <p>]
+python3 scripts/scale_bag_rates.py <input_bag> --list-fields      # dry run: what would be scaled
+```
+`--bias-heave-vel` is added to the heave velocity before `--scale-heave-vel`, to cancel a
+constant offset in the recording that otherwise turns into a growing drift once scaled.
+`_scaled` and `_scaled2` were made from `..._SS2_humble` with different factors; write the
+exact factors here when you make a new one, so the bag can be reproduced.
+
 To see the motion a bag really produces, run a sim with it and look at `pad_motion.pdf`
 (heave/roll/pitch std and peak frequency) from `analyze_run.py`.
 
-## 3. Sim vs real values
-Keep the behaviour-related values the same in sim and real (e.g. the sonar's valid window
-0.21-0.38 m in `ultrasonic_sim.yaml` and `ultrasonic.yaml`, and `SENSOR_SWITCH_HEIGHT_M`),
-so the sim exercises the same sonar coverage and camera/sonar handover. Geometry values
-follow each drone: `LANDING_GEAR_BELOW_CENTER_M` in `landing_sim*.yaml` must match the legs
-in the sim model, and `drone_center_z_ned_m` (mocap_px4_bridge) is 0 in sim, where the
-model origin is already the drone centre.
-The sonar works only inside its window; above or below it the landing uses the camera
-height (`[SENSOR] sonar invalid/stale below ... m: using the camera height` is expected
-after touchdown).
-
-## 4. Analysis
+## 3. Analysis
 Every launch records a bag (`record:=false` to skip); see
 [../scripts/analysis/README.md](../scripts/analysis/README.md).
