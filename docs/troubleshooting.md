@@ -18,7 +18,7 @@ only after the GPS sync has exited (+`mocap_after_gps_sync_s`). Keep NTP off on 
 
 ### Mocap reaches PX4 at 1 Hz / delay grows / fusion flickers
 The serial link is saturated. 921600 baud was too slow; use **2000000** on both sides
-(`extras.txt` and `agent_baud`), the trimmed `dds_topics.yaml`, `UXRCE_DEFAULT_POLL_RATE` 33,
+(`extras.txt` and `agent_baud`), the trimmed `dds_topics.yaml`, `UXRCE_DEFAULT_POLL_RATE` 20,
 and Motive at ~30 Hz. Also check the Pi isn't overloaded (`top`): system updates, a second
 leftover `MicroXRCEAgent`, or the rescue node.
 
