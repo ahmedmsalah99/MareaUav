@@ -18,7 +18,7 @@ Set up the Pi ([pi_setup.md](pi_setup.md)) and the Pixracer ([px4_setup.md](px4_
 ## 2. Geometry and safety parameters
 | What | Where | Value |
 |---|---|---|
-| Drone centre above the floor when landed | `mocap_px4_bridge/config/params.yaml` `drone_center_z_ned_m` | measured on the drone, negative (NED) |
+| Drone centre above the floor | `mocap_px4_bridge/config/params.yaml` `drone_center_z_ned_m` | measured on the drone, negative (NED) |
 | Landing gear below the centre | `common/params/landing_mocap.yaml` `LANDING_GEAR_BELOW_CENTER_M` | the same distance, positive |
 | Camera / sonar below the centre | `landing_mocap.yaml` `CAMERA_/SONAR_TO_DRONE_CENTER_Z_M` | 0.075 |
 | Sonar valid range | `ultrasonic_sensor/config/ultrasonic.yaml` | 0.21 - 0.38 m |
