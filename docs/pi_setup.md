@@ -50,48 +50,67 @@ sudo netplan apply     # once `try` worked: make it permanent
 ```
 
 ## 4. Swap
-The Pi 3 has 1 GB RAM: the build freezes the Pi without swap.
+The Pi 3 has 1 GB RAM: the build freezes the Pi without swap. A 2 GB swap file, permanent
+across reboots:
 ```bash
-# ⚠ TO FILL IN: the swap commands we used on the Pi
+sudo fallocate -l 2G /swapfile
+sudo chmod 600 /swapfile
+sudo mkswap /swapfile
+sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 ```
+Check: `swapon --show` and `grep swap /etc/fstab`.
 
 ## 5. ROS 2 Humble
+Locale (ROS 2 needs UTF-8):
 ```bash
-sudo apt install -y software-properties-common curl locales
-sudo locale-gen en_US en_US.UTF-8 && sudo update-locale LC_ALL=en_US.UTF-8 LANG=en_US.UTF-8
+sudo apt install -y locales
+sudo locale-gen en_US en_US.UTF-8
+sudo update-locale LC_ALL=en_US.UTF-8 LANG=en_US.UTF-8
+```
+ROS 2 apt source (the `ros2-apt-source` package), then Humble:
+```bash
+sudo apt install -y software-properties-common curl
 sudo add-apt-repository -y universe
-sudo curl -sSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key \
-     -o /usr/share/keyrings/ros-archive-keyring.gpg
-echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/ros-archive-keyring.gpg] \
-http://packages.ros.org/ros2/ubuntu $(. /etc/os-release && echo $UBUNTU_CODENAME) main" \
-  | sudo tee /etc/apt/sources.list.d/ros2.list > /dev/null
+export ROS_APT_SOURCE_VERSION=$(curl -s https://api.github.com/repos/ros-infrastructure/ros-apt-source/releases/latest | grep -F "tag_name" | awk -F\" '{print $4}')
+curl -L -o /tmp/ros2-apt-source.deb "https://github.com/ros-infrastructure/ros-apt-source/releases/download/${ROS_APT_SOURCE_VERSION}/ros2-apt-source_${ROS_APT_SOURCE_VERSION}.$(. /etc/os-release && echo $VERSION_CODENAME)_all.deb"
+sudo dpkg -i /tmp/ros2-apt-source.deb
 sudo apt update
 sudo apt install -y ros-humble-ros-base ros-dev-tools
+echo "source /opt/ros/humble/setup.bash" >> ~/.bashrc
 ```
 
 ## 6. ROS 2 packages used by our launches
 ```bash
-sudo apt install -y ros-humble-v4l2-camera ros-humble-image-transport-plugins \
+sudo apt install -y ros-humble-apriltag ros-humble-v4l2-camera ros-humble-image-transport-plugins \
                     ros-humble-topic-tools ros-humble-rosbag2-storage-default-plugins
 ```
+`ros-humble-apriltag` is the AprilTag library our `apriltag2_node` builds against (its headers
+sit in an `apriltag/` subfolder, which our CMake adds to the include path).
 
 ## 7. Libraries our packages need
-* **AprilTag library** (AprilRobotics), built from source with the **same version as the
-  PC** (`apriltag2_node` sets `debug` as an `int`; a different version fails with
-  `'debug' expected bool`):
-  ```bash
-  # ⚠ TO FILL IN: clone / version / cmake commands we used for the apriltag library
-  ```
-  Its install puts the headers in `include/apriltag/`; our `apriltag2_node` CMake already
-  adds that folder (else `apriltag.h: No such file or directory`).
-* **wiringPi** (HC-SR04 driver, GPIO): check with `gpio -v` (we have 3.20).
-* **Micro XRCE-DDS Agent:**
-  ```bash
-  cd ~ && git clone https://github.com/eProsima/Micro-XRCE-DDS-Agent.git
-  cd Micro-XRCE-DDS-Agent && mkdir build && cd build
-  cmake .. && make && sudo make install
-  sudo ldconfig                  # else its libraries aren't found
-  ```
+**wiringPi** (HC-SR04 driver, GPIO): build the `.deb` from the maintained fork:
+```bash
+sudo apt install -y git build-essential
+cd ~
+git clone https://github.com/WiringPi/WiringPi.git
+cd WiringPi
+./build debian
+mv debian-template/wiringpi_*.deb .
+sudo apt install -y ./wiringpi_*.deb
+```
+Check: `gpio -v` (3.x) and `dpkg -l | grep wiringpi`.
+
+**Micro XRCE-DDS Agent v2.4.2** (the version PX4 lists for Humble), standalone:
+```bash
+cd ~
+git clone -b v2.4.2 https://github.com/eProsima/Micro-XRCE-DDS-Agent.git
+cd Micro-XRCE-DDS-Agent
+sed -i 's/2\.12\.x/v2.12.1/' CMakeLists.txt     # else: "failed to checkout tag 2.12.x"
+mkdir build && cd build
+cmake .. && make -j1 && sudo make install && sudo ldconfig /usr/local/lib/
+```
+(The launch starts it; no need to run it by hand.)
 
 ## 8. Get the code (shallow, with the px4_msgs submodule)
 The full history is too heavy for the Pi: take only the latest commit of the Pi branch, with
@@ -117,25 +136,31 @@ The Pixracer's TELEM2 is wired to the Pi's GPIO UART, `/dev/ttyAMA0` (launch arg
 `agent_device`).
 * **Wiring:** Pixracer TX -> Pi RX (GPIO15, pin 10), Pixracer RX -> Pi TX (GPIO14, pin 8),
   GND to GND.
-* **Give the UART to the GPIO pins (Bluetooth off):** add to **`/boot/firmware/config.txt`**:
+* **Give the UART to the GPIO pins (Bluetooth off):** in **`/boot/firmware/config.txt`**,
+  under `[all]`, add:
   ```
   enable_uart=1
   dtoverlay=disable-bt
   ```
-  then `sudo systemctl disable hciuart`.
 * **No login console on it:** in **`/boot/firmware/cmdline.txt`** remove
-  `console=serial0,115200` (or `console=ttyAMA0,...`), then
-  `sudo systemctl disable --now serial-getty@ttyAMA0.service`.
-* **Permission:** `sudo usermod -aG dialout pi`.
-* **Reboot and check:** `ls -l /dev/serial0` must point to `ttyAMA0`;
-  `systemctl is-active serial-getty@ttyAMA0` must say `inactive`.
+  `console=serial0,115200`.
+* **Permission:** `sudo usermod -aG dialout $USER`.
+* **Reboot and check:** `ls -l /dev/serial0` must point to `ttyAMA0`.
 
-## 10. Camera
-The Pi camera v2 runs on the legacy camera stack and is read by `v4l2_camera` (`/dev/video0`).
-```bash
-# ⚠ TO FILL IN: what we set to enable the legacy camera
-ls /dev/video0                 # check
+## 10. Camera (Pi camera v2, legacy stack)
+In **`/boot/firmware/config.txt`**, under `[all]`:
 ```
+camera_auto_detect=0      # was 1
+start_x=1
+gpu_mem=128
+```
+Tools: `sudo apt install -y libraspberrypi-bin v4l-utils`. Reboot, then check:
+```bash
+vcgencmd get_camera        # supported=1 detected=1
+ls /dev/video0
+```
+If it is still not supported, change `dtoverlay=vc4-kms-v3d` to `dtoverlay=vc4-fkms-v3d` in
+the same file and reboot.
 
 ## 11. Build
 ```bash

@@ -20,16 +20,9 @@ Two modes:
    cd ~
    git clone --recursive -b humble_full_merge_heave_est https://github.com/ahmedmsalah99/MareaUav.git
    ```
-5. **AprilTag library** (AprilRobotics, from source; the Pi must use the same version):
-   ```bash
-   # ⚠ TO FILL IN: clone / version / cmake commands we used for the apriltag library
-   ```
-6. **Micro XRCE-DDS Agent:**
-   ```bash
-   cd ~ && git clone https://github.com/eProsima/Micro-XRCE-DDS-Agent.git
-   cd Micro-XRCE-DDS-Agent && mkdir build && cd build
-   cmake .. && make && sudo make install && sudo ldconfig
-   ```
+5. **AprilTag library:** `sudo apt install -y ros-humble-apriltag`.
+6. **Micro XRCE-DDS Agent v2.4.2:** as in [pi_setup.md](pi_setup.md#7-libraries-our-packages-need)
+   (plain `make` is fine on the PC).
 7. **PX4 v1.16.1 with Gazebo Classic:**
    ```bash
    cd ~
