@@ -32,7 +32,14 @@ Two modes:
    Copy our models and worlds over PX4's Gazebo Classic ones:
    `MareaUav/Firmware/models/*` -> `PX4-Autopilot/Tools/simulation/gazebo-classic/sitl_gazebo-classic/models/`,
    `MareaUav/Firmware/worlds/*` -> `.../sitl_gazebo-classic/worlds/`.
-   Worlds: **`iris`** for plain sim, **`iris_mocap`** for mocap sim. After changing the iris
+   Worlds: **`iris`** for plain sim, **`iris_mocap`** for mocap sim. PX4 only builds `make`
+   targets for worlds in its list, so register a new world once: in
+   `PX4-Autopilot/src/modules/simulation/simulator_mavlink/sitl_targets_gazebo-classic.cmake`
+   add its name to the `set(worlds ...)` list (e.g. `iris_mocap`), then
+   `make px4_sitl gazebo-classic_iris__iris_mocap` (`make clean` once if the target is not
+   found). Gazebo reads the worlds and models in PX4's
+   `Tools/simulation/gazebo-classic/sitl_gazebo-classic/` folders: edit or re-copy them there.
+   Spawn the drone clear of the boat hull (the hull has a collision mesh). After changing the iris
    `.jinja` model, rebuild the SITL target (the `.sdf` is generated from it); its legs must
    match `LANDING_GEAR_BELOW_CENTER_M` in the sim landing files.
 8. **QGroundControl** (AppImage from the QGroundControl site).

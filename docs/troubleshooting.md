@@ -67,3 +67,12 @@ without it (props off to test).
 ## Sonar "no valid echo" most of the flight
 Expected: the HC-SR04 is valid only between 0.21 and 0.38 m (above: no echo; landed: sonar
 0.075 m above the pad). Check the window with `ros2 topic echo /splash/UltrasonicSensor/raw --field range`.
+
+## Gazebo ignores changes to a world or model
+* An old `gzserver`/`gzclient` is still running and keeps the old world:
+  `pgrep -a gzserver`, then `pkill -9 -f gzserver; pkill -9 -f gzclient`, relaunch.
+* An old copy of the model is found first: check `echo $GAZEBO_MODEL_PATH` and
+  `ls ~/.gazebo/models` (rename stale `iris` / `Landing_Site` copies).
+* Old SITL build files: `make clean` in `PX4-Autopilot`, then `make px4_sitl gazebo-classic_iris__<world>`.
+* You edited the repo copy (`MareaUav/Firmware/`) instead of PX4's
+  (`Tools/simulation/gazebo-classic/sitl_gazebo-classic/`).
