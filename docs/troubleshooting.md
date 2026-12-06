@@ -33,8 +33,8 @@ shows whether the packets reach the Pi.
 
 ## Pixracer: parameters don't load, console doesn't open, random failures
 RAM (see [px4_setup.md](px4_setup.md#5-ram-on-the-pixracer)): trim DDS topics, MAVLink
-radio in Minimal, USB unplugged, never `top`/`dmesg`; full power cycle; reflash; rename
-`extras.txt` if the DDS client starves the boot.
+radio in Minimal, never `top`/`dmesg`. If QGC freezes: close it, unplug/replug the Pixracer,
+wait for the boot, reconnect. Still stuck: full power cycle, then reflash with QGC.
 
 ## `ros2 topic echo` "not published" / shows old values
 `manual_control_setpoint` exists only while the RC transmitter is on (and `aux1/aux2` need
