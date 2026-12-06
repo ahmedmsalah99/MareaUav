@@ -2,7 +2,7 @@
 
 | Guide | What it covers |
 |---|---|
-| [pi_setup.md](pi_setup.md) | Raspberry Pi: OS, network (Wi-Fi, `pi.local`, Tailscale), ROS 2, Micro XRCE-DDS Agent, building the workspace, GPS clock (setcap/ldconfig), keeping the Pi light |
+| [pi_setup.md](pi_setup.md) | Raspberry Pi (and the PC): Ubuntu image, SSH, Wi-Fi, swap, ROS 2 Humble, dependencies, serial port, building, GPS clock |
 | [px4_setup.md](px4_setup.md) | Pixracer / PX4 v1.16.1: custom firmware (DDS topics, rate cap), SD-card `extras.txt`, parameters (mocap EKF, failsafes, RC), RAM limits, recovery |
 | [mocap_lab.md](mocap_lab.md) | Motive, the flight procedure in the lab, missions, pre-flight checks |
 | [simulation.md](simulation.md) | Building PX4 SITL + Gazebo Classic, plain sim and mocap sim, running a mission |

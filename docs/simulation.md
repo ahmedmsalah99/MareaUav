@@ -21,7 +21,7 @@ spawn the drone high enough for the feet to start above the ground). After chang
 Worlds: **`iris`** for plain sim, **`iris_mocap`** for mocap sim.
 
 ### Micro XRCE-DDS Agent
-As in [pi_setup.md](pi_setup.md#micro-xrce-dds-agent) (sim uses UDP: `MicroXRCEAgent udp4 -p 8888`).
+As in [pi_setup.md](pi_setup.md#8-dependencies-of-our-packages-pc-too) (sim uses UDP: `MicroXRCEAgent udp4 -p 8888`).
 
 ### Workspace
 ```bash
