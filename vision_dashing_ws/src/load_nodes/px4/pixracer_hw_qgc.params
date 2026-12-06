@@ -1,0 +1,26 @@
+# Real drone only (Pixracer): battery, barometers, load, ports, RC. Not for SITL.
+# Load AFTER mocap_ekf2_qgc.params (lab) or gps_ekf2_qgc.params (sea), then reboot.
+# QGroundControl: Vehicle Setup > Parameters > Tools > Load from file...
+# Vehicle-Id Component-Id Name Value Type (6 = INT32, 9 = REAL32)
+# Battery (4S)
+1	1	BAT1_N_CELLS	4	6
+1	1	BAT1_V_EMPTY	3.7	9
+1	1	BAT1_V_CHARGED	4.2	9
+1	1	BAT1_V_DIV	18.40913773	9
+# Barometers: external LPS33HW first, internal off. Check the indices with `listener sensor_baro` (device_id); swap if the external one is index 0.
+1	1	CAL_BARO1_PRIO	100	6
+1	1	CAL_BARO0_PRIO	0	6
+# Load (Pixracer RAM/CPU): gyro rate cap, telemetry radio MAVLink in Minimal, no extra MAVLink links
+1	1	IMU_GYRO_RATEMAX	400	6
+1	1	MAV_0_CONFIG	101	6
+1	1	MAV_0_MODE	7	6
+1	1	MAV_1_CONFIG	0	6
+1	1	MAV_2_CONFIG	0	6
+# Ports: DDS client on TELEM2 (restarted by extras.txt), GPS on GPS1
+1	1	UXRCE_DDS_CFG	102	6
+1	1	GPS_1_CONFIG	201	6
+# RC: mode switch on channel 5 read by px4_bridge; PX4 never enters offboard by itself. Set RC_MAP_AUX1 (offboard-allowed switch) to your channel in QGC.
+1	1	RC_MAP_AUX2	5	6
+1	1	RC_MAP_OFFB_SW	0	6
+# Mocap delay on the real serial link (overrides the 10 ms of mocap_ekf2_qgc.params)
+1	1	EKF2_EV_DELAY	100	9
