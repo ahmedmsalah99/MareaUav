@@ -6,36 +6,58 @@ Two modes:
   publishes fake OptiTrack poses (`/splash/mocap/<model>/pose`), PX4 fuses them as external
   vision, same nodes and missions as the lab.
 
-## 1. Build once
-### PX4
-```bash
-git clone --recursive https://github.com/PX4/PX4-Autopilot.git -b v1.16.1
-```
-Copy our models and worlds over PX4's Gazebo Classic ones:
-`Firmware/models/*` -> `PX4-Autopilot/Tools/simulation/gazebo-classic/sitl_gazebo-classic/models/`,
-`Firmware/worlds/*` -> `.../sitl_gazebo-classic/worlds/`.
-The iris model (`models/iris/iris.sdf.jinja`) has our camera, sonar and landing legs (their
-height must match `LANDING_GEAR_BELOW_CENTER_M` in the sim landing files, and the worlds must
-spawn the drone high enough for the feet to start above the ground). After changing the
-`.jinja`, rebuild the SITL target (the `.sdf` is generated from it).
-Worlds: **`iris`** for plain sim, **`iris_mocap`** for mocap sim.
-
-### Micro XRCE-DDS Agent
-As in [pi_setup.md](pi_setup.md#8-dependencies-of-our-packages-pc-too) (sim uses UDP: `MicroXRCEAgent udp4 -p 8888`).
-
-### Workspace
-```bash
-cd vision_dashing_ws
-export M2M_MODE=0          # or 3; build-time: sim sonar driver (0 and 3 build the same)
-source /opt/ros/humble/setup.bash
-colcon build
-```
-The Gazebo plugins (`landingplat`, `payload`) are built here. Each package installs an
-environment hook (`plugins/*/env-hooks/*.dsv.in`), so sourcing the workspace's
-`install/setup.bash` (the environment scripts do it) prepends their `lib` folders to
-`GAZEBO_PLUGIN_PATH`: source it in the terminal that starts Gazebo.
-Rebuild a package after editing its yaml, launch or mission files: the installed copies are
-what the nodes read.
+## 1. PC setup (once, in this order)
+1. **Ubuntu 22.04** (desktop).
+2. **ROS 2 Humble:** the same commands as [pi_setup.md](pi_setup.md#5-ros-2-humble), but
+   install `ros-humble-desktop ros-dev-tools` instead of `ros-humble-ros-base`.
+3. **ROS 2 packages:**
+   ```bash
+   sudo apt install -y ros-humble-gazebo-ros-pkgs ros-humble-topic-tools \
+                       ros-humble-rosbag2-storage-default-plugins
+   ```
+4. **Our code** (full clone, with the `px4_msgs` submodule):
+   ```bash
+   cd ~
+   git clone --recursive -b humble_full_merge_heave_est https://github.com/ahmedmsalah99/MareaUav.git
+   ```
+5. **AprilTag library** (AprilRobotics, from source; the Pi must use the same version):
+   ```bash
+   # ⚠ TO FILL IN: clone / version / cmake commands we used for the apriltag library
+   ```
+6. **Micro XRCE-DDS Agent:**
+   ```bash
+   cd ~ && git clone https://github.com/eProsima/Micro-XRCE-DDS-Agent.git
+   cd Micro-XRCE-DDS-Agent && mkdir build && cd build
+   cmake .. && make && sudo make install && sudo ldconfig
+   ```
+7. **PX4 v1.16.1 with Gazebo Classic:**
+   ```bash
+   cd ~
+   git clone --recursive https://github.com/PX4/PX4-Autopilot.git -b v1.16.1
+   bash ./PX4-Autopilot/Tools/setup/ubuntu.sh      # PX4 toolchain + Gazebo Classic; log out/in after
+   ```
+   Copy our models and worlds over PX4's Gazebo Classic ones:
+   `MareaUav/Firmware/models/*` -> `PX4-Autopilot/Tools/simulation/gazebo-classic/sitl_gazebo-classic/models/`,
+   `MareaUav/Firmware/worlds/*` -> `.../sitl_gazebo-classic/worlds/`.
+   Worlds: **`iris`** for plain sim, **`iris_mocap`** for mocap sim. After changing the iris
+   `.jinja` model, rebuild the SITL target (the `.sdf` is generated from it); its legs must
+   match `LANDING_GEAR_BELOW_CENTER_M` in the sim landing files.
+8. **QGroundControl** (AppImage from the QGroundControl site).
+9. **Analysis tools:** `pip install numpy matplotlib pyyaml rosbags` (see
+   [../scripts/analysis/README.md](../scripts/analysis/README.md)).
+10. **Build the workspace:**
+    ```bash
+    cd ~/MareaUav/vision_dashing_ws
+    export M2M_MODE=0          # or 3; build-time: sim sonar driver (0 and 3 build the same)
+    source /opt/ros/humble/setup.bash
+    colcon build
+    ```
+    The Gazebo plugins (`landingplat`, `payload`) are built here. Each installs an
+    environment hook (`plugins/*/env-hooks/*.dsv.in`), so sourcing the workspace's
+    `install/setup.bash` (the environment scripts do it) prepends their `lib` folders to
+    `GAZEBO_PLUGIN_PATH`: source it in the terminal that starts Gazebo.
+    Rebuild a package after editing its yaml, launch or mission files: the installed
+    copies are what the nodes read.
 
 ## 2. Run
 Environment files (source in **every** terminal, including the PX4/Gazebo one):
