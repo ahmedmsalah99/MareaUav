@@ -119,7 +119,7 @@
           </script>
         </material>
       </visual>
-      <!-- MareaUav: landing gear, as on the real drone: the feet are 0.165 m below the
+      <!-- MareaUav: landing gear, as on the real drone: the feet are below the
            drone centre (= LANDING_GEAR_BELOW_CENTER_M). Only the height matters, so it is
            four simple legs: thin cylinders from the body bottom (-0.055) to the feet, and
            a sphere at each foot that is the only part touching the ground. -->
@@ -192,8 +192,10 @@
       <sensor name='image' type='camera'>
         <update_rate>30</update_rate>
         <camera name='head'>
+          <!--<horizontal_fov>1.120614</horizontal_fov>-->
           <pose frame=''>0.06 0 -0.03 0 1.57 0</pose>
           <horizontal_fov>1.39626</horizontal_fov>
+          <!--<horizontal_fov>1.57</horizontal_fov>-->
           <image>
             <width>640</width>
             <height>480</height>
@@ -226,6 +228,8 @@
           <distortionK3>0.0</distortionK3>
           <distortionT1>0.0</distortionT1>
           <distortionT2>0.0</distortionT2>
+          <cx>323.83127</cx>
+          <cy>248.651286</cy>
         </plugin>
         <pose frame=''>0 0 0 0 -0 0</pose>
       </sensor>
@@ -236,17 +240,17 @@
       	<visualize>true</visualize>
         <update_rate>30</update_rate>
         <ray>
-          <scan>	    
+          <scan>
 	<horizontal>
 	<samples>5</samples>
 	<resolution>1</resolution>
-	<min_angle>-0.14835</min_angle>
+	<min_angle>-0.155835</min_angle>
 	<max_angle>0.14835</max_angle>
 	    </horizontal>
             <vertical>
               <samples>5</samples>
               <resolution>1</resolution>
-              <min_angle>-0.14835</min_angle>
+              <min_angle>-0.155835</min_angle>
               <max_angle>0.14835</max_angle>
             </vertical>
           </scan>

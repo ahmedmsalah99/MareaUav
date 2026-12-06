@@ -1,10 +1,38 @@
 <?xml version="1.0" ?>
 <sdf version="1.5">
   <world name="default">
-    <!-- A global light source -->
-    <include>
-      <uri>model://sun</uri>
-    </include>
+    <!-- Key light: warm, bright sun from a ~30 deg elevation, casts shadows.
+         (replaces <include><uri>model://sun</uri></include>) -->
+    <light name="sun" type="directional">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>1.0 0.97 0.90 1</diffuse>
+      <specular>0.35 0.35 0.35 1</specular>
+      <attenuation>
+        <range>1000</range>
+        <constant>0.9</constant>
+        <linear>0.01</linear>
+        <quadratic>0.001</quadratic>
+      </attenuation>
+      <direction>-0.45 0.35 -0.82</direction>
+    </light>
+
+    <!-- Fill light: cool, soft, from the opposite side, no shadows.
+         Lifts the shadowed faces so colors don't look flat or muddy. -->
+    <light name="fill" type="directional">
+      <cast_shadows>false</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>0.50 0.53 0.60 1</diffuse>
+      <specular>0.05 0.05 0.05 1</specular>
+      <attenuation>
+        <range>1000</range>
+        <constant>0.9</constant>
+        <linear>0.01</linear>
+        <quadratic>0.001</quadratic>
+      </attenuation>
+      <direction>0.5 -0.4 -0.6</direction>
+    </light>
+
     <!-- A ground plane -->
     <!--<include>
       <uri>model://ground_plane</uri>
@@ -16,14 +44,16 @@
     </include>-->
     <include>
       <uri>model://iris</uri>
-      <pose>-2 2 0.175 0 0 1.57</pose>   <!-- MareaUav: feet 0.165 m below the centre -->
-      <!-- <pose>0 0 2.83 0 0 1.14</pose> -->
+      <!-- <pose>-2 2 0.05 0 0 1.57</pose> -->
+      <!-- <pose>0 2 0.175 0 0 1.5708</pose> -->
+      <pose>0 0 2.83 0 0 1.14</pose>
     </include>
 
-    <!--Load Landing Platform  --> 
+    <!--Load Landing Platform  -->
     <include>
       <uri>model://Landing_Site</uri>
-      <pose>0.0 0 0.05 0 0 0</pose>
+      <pose>0.0 0 1.0 0.15 0 0</pose>
+      <!-- <pose>0 -1.5 0.2 0 0 0</pose> -->
     </include>
 
     <!--Load approximated target position -->
@@ -32,13 +62,13 @@
       <pose>25 38 0 0 0 0</pose>
     </include>
 
-    <!--Load Rescue Target  --> 
+    <!--Load Rescue Target  -->
     <include>
       <uri>model://Rescue_target</uri>
       <pose>24.0 47.5 0.05 0 0 0</pose>
     </include>
 
-    <!--Load Drone Payload  --> 
+    <!--Load Drone Payload  -->
     <include>
       <uri>model://Payload</uri>
       <pose>0 -0.13 -2.07 -0.02 0 0 0 0</pose>
@@ -48,8 +78,11 @@
 	<include>
 	  <uri>model://my_ground_plane</uri>
 	</include>
-	<!--Ceiling-->
+	<!--Ceiling + scene lighting (only one <scene> block is allowed per world) -->
 	<scene>
+	  <ambient>0.55 0.55 0.58 1</ambient>   <!-- default is 0.4: brighter, less murky colors -->
+	  <background>0.62 0.75 0.88 1</background>
+	  <shadows>true</shadows>
 	  <sky>
 	    <clouds>
 	      <speed>12</speed>
@@ -91,9 +124,5 @@
       </camera>
     </gui>
   -->
-    <!--<scene>
-      <ambient>0.0 0.0 0.0 1.0</ambient>
-      <shadows>0</shadows>
-    </scene>-->
   </world>
 </sdf>
