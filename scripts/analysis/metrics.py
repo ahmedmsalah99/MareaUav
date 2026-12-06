@@ -6,7 +6,7 @@ the run has no data for it (e.g. no pad ground truth outside mocap).
 
 import numpy as np
 
-from series import LAND_STATES, interp
+from series import LAND_STATES, horizon_at, interp
 
 NAN = float('nan')
 
@@ -316,18 +316,16 @@ def disturbance_and_tracking(s):
         e = hp['v'] - interp(truth, 'v', hp['t'])
         out['heave_est_rms_m'] = float(np.sqrt(np.nanmean(e ** 2)))
         if pr is not None and len(pr['t']):
-            hz = s.get('spa/prediction_horizon')
-            h = float(np.nanmedian(hz['v'])) if hz is not None and len(hz['t']) else 0.0
-            e = pr['v'] - interp(truth, 'v', pr['t'] + h)
+            e = pr['v'] - interp(truth, 'v', pr['t'] + horizon_at(s, pr['t']))
             out['heave_pred_rms_m'] = float(np.sqrt(np.nanmean(e ** 2)))
 
     # SPA (pad roll/pitch): estimate vs truth, prediction vs truth at t + horizon [deg].
     est, pr = s.get('spa/estimate'), s.get('spa/prediction')
     hz = s.get('spa/prediction_horizon')
-    h = float(np.nanmedian(hz['v'])) if hz is not None and len(hz['t']) else 0.0
-    out['spa_horizon_s'] = h if est is not None else NAN
+    out['spa_horizon_s'] = float(np.nanmedian(hz['v'])) if est is not None and hz is not None and len(hz['t']) else NAN
     for ang, k in (('roll', 'x'), ('pitch', 'y')):
-        for kind, src, dt in (('est', est, 0.0), ('pred', pr, h)):
+        for kind, src in (('est', est), ('pred', pr)):
+            dt = horizon_at(s, src['t']) if kind == 'pred' and src is not None else 0.0
             key = f'spa_{ang}_{kind}'
             out[key + '_rms_deg'] = out[key + '_max_deg'] = NAN
             if src is None or pa is None or not len(src['t']):
