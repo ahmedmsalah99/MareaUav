@@ -1,230 +1,54 @@
-# VisionSystem with Gazebo simulator and PX4 SITL simulation
+# MareaUav
 
-## Objective:
-Research of a shipwrecked person, releasing payload and Landing on a platform using vision system and ultrasonic sensor
+Autonomous landing of a quadrotor on a moving (heaving, rolling) platform with an
+AprilTag vision system and an ultrasonic sensor, plus search/payload tasks. ROS 2 Humble,
+PX4 v1.16.1 (uXRCE-DDS), Gazebo Classic for simulation, a Raspberry Pi 3 + Pixracer on the
+real drone, OptiTrack motion capture in the lab.
 
-## Download phase:
+## Documentation
+Start at **[docs/README.md](docs/README.md)**:
+* [Raspberry Pi setup](docs/pi_setup.md): network, ROS 2, agent, building, GPS clock
+* [PX4 / Pixracer setup](docs/px4_setup.md): custom firmware, `extras.txt`, parameters, RAM, recovery
+* [Flying in the mocap lab](docs/mocap_lab.md): Motive, procedure, pre-flight checks
+* [Simulation](docs/simulation.md): build and run plain sim and mocap sim
+* [Troubleshooting](docs/troubleshooting.md)
+* [Recording and analysis](scripts/analysis/README.md): bags, figures, metrics, multi-run tables
+* [Mission files](vision_dashing_ws/src/common/lists/README.txt)
 
-### In the repo folder:
+## Repository layout
+| Path | Content |
+|---|---|
+| `vision_dashing_ws/` | ROS 2 workspace (all our packages) and the environment scripts |
+| `vision_dashing_ws/src/guidance_system` | executioner (missions), automatic (landing state machine), safety |
+| `vision_dashing_ws/src/px4_bridge` | PX4 <-> ROS 2 glue: setpoints, offboard heartbeat, RC/safety logic |
+| `vision_dashing_ws/src/apriltag2_node` | pad detection (camera -> `platform_center`) |
+| `vision_dashing_ws/src/ultrasonic_sensor` | HC-SR04 height (real) / Gazebo ray (sim) |
+| `vision_dashing_ws/src/spa_predictor`, `heave_estimator` | pad attitude / heave estimation and prediction |
+| `vision_dashing_ws/src/mocap_packages` | OptiTrack client, mocap -> PX4 bridge, pad bridge |
+| `vision_dashing_ws/src/mocap_boundaries_check` | lab boundary safety (LAND on breach) |
+| `vision_dashing_ws/src/time_synchro_gps_sys` | Pi clock and PX4 origin from GPS |
+| `vision_dashing_ws/src/load_nodes` | launch files, recording, PX4 helper files (`px4/`) |
+| `vision_dashing_ws/src/common` | shared code, landing parameters (`params/`), missions (`lists/`) |
+| `Firmware/` | our Gazebo models and worlds (copied into PX4's sitl_gazebo-classic) |
+| `scripts/analysis/` | bag analysis (figures, metrics, comparisons) |
+| `tarmem/` | recorded boat motion, replayed as the pad in plain sim |
 
-Firstly, load its sub-modules
+## Run modes (`M2M_MODE`)
+`0` simulation, `1` mocap lab (real drone), `2` real/sea, `3` mocap in simulation.
+Exported by the environment scripts in `vision_dashing_ws/`:
+`sim_environment.sh` (0), `mocap_environment.sh` (1, on the Pi), `mocap_sim_env.sh` (3).
+It is also read at **build time** (sonar driver), so build with the right mode.
 
-Then:
-
-	1. Firmware module: branch v1.16.1, download it from the official PX4 github.
-	inject this command: git clone --recursive https://github.com/PX4/Firmware.git -b v1.16.1
-	Move to Tools and substitute sitl_gazebo models and world files with the one contained in this git folder.
-		
-	2. vision_humble_ws: the workspace with all required nodes.
-
-	3. fsm_raspicam module: branch master.
-	This module is needed when using the raspicamera in real tests; it should be put inside
-	vision_humble_ws in real tests, while kept outside in simulations.
-	
-	4. RaspiCam module: branch master.
-	Needed to handle the camera images as a suupport for fsm_raspicam. To be compiled apart. Read the instructions.
-
-## Initial setup:
-
-In a new folder run
-```
-git clone https://github.com/eProsima/Micro-XRCE-DDS-Agent.git
-cd Micro-XRCE-DDS-Agent
-mkdir build && cd build
-cmake ..
-make
-sudo make install
-```
-
-Then try to run
-
-```
-MicroXRCEAgent udp4 -p 8888
-```
-
-This is important to dynamically bridge uORB messages from PX4 to ROS2.
-
-
-### Compile the workspace:
-```
-cd vision_humble_ws
-source environment.sh
-colcon build
-```
-
-### Link Gazebo plugins:
- After compiling the workspace, check the "vision_humble_ws/build/payload/libpayloadPlugin.so" and "vision_humble_ws/build/landingplat/libplatformPlugin.so"
-
- Copy the two files into your GAZEBO_PLUGIN_PATH.
- To check your current plugin path:
- ```
- echo $GAZEBO_PLUGIN_PATH
- ```
-To set a new one use
-```
-export GAZEBO_PLUGIN_PATH=$GAZEBO_PLUGIN_PATH:your_path
-```
-
-### To set the simulation with the vision system:
-If you are running a real test, run instead setup_variable_real.sh.
-
-It links Gazebo with Firmware, the bridge with Guidance controller, it includes the plugin for the platform.
-
-
-For simulation  
-
-1. run:
-
-```
-cd vision_humble_ws
-source environment.sh
-ros2 launch load_nodes ros2_sim.launch.py
-```
-
-2. In another terminal run:
-```
-MicroXRCEAgent udp4 -p 8888
-```
-3. To run the simulation:
-
-```
-cd vision_humble_ws
-source install/setub.bash
-```
-then cd to your PX4 cloned repo and run:
-```
-make px4_sitl gazebo-classic_iris__iris
-```
-
-4. In the last terminal write:
-```
-commander arm
-commander mode offboard
-```
-or do it in QGroundControl. You can also takeoff then change the mode to offboard in QGroundControl (recommended).
- 
-
-5. ros2bag:
-```
-source install/setub.bash
-ros2 bag play ../tarmem/folder
-```
-this node allows to replay catamaran's behavior on landing platform
-
-## HITL TEST:
-
-1. Firmware module (Firmware directory):
-```
-DONT_RUN=1 make px4_sitl_rtps gazebo
-source Tools/setup_gazebo.bash $(pwd) $(pwd)/build/px4_sitl_rtps
-```
-
-plug in the Pixhawk, go to vision_melodic_ws and issue:
-
-NEEDS M2M_INCLUDE => source environment.sh and setup_variable.sh first
-
-```
-. devel/setup.bash
-roslaunch load_nodes load_simulation.launch
-```
-
-The other terminals don't change wrt SITL
-
-## REAL TEST:
-
-2. roscore (ros_melodic_ws):
-```
-. install_isolated/setup.bash
-roscore
-```
-
-3. ros1_bridge (vision_dashing_ws directory):
-```
-. ../ros_melodic_ws/install_isolated/setup.bash
-. ../ros2_dashing_ws/install/setup.bash
-export ROS_MASTER_URI=http://localhost:11311
-ros2 run ros1_bridge dynamic_bridge --bridge-all-2to1-topics
-```
-
-4. Mavros (vision_melodic_ws):
-
-NEEDS M2M_INCLUDE => source environment.sh and setup_variable_real.sh first
-
-```
-. devel/setup.bash
-roslaunch load_nodes load_mavros.launch
-```
-
-5. RTPS Agent (vision_dashing_ws):
-
-```
-. install/setup.bash
-micrortps_agent -d /dev/ttyUSB0
-```
-
-6. RTPS Client (on Firmware NuttShell)
-
-Disable Mavlink instance 0 in QGC parameters (we don't want RTPS and Mavlink to run in the same channel)
-
-```
-micrortps_client start -d /dev/ttyS1 -b 460800
-```
-
-7. apriltag + lcm_bridge + ultrasonic_sensor + payload_releaser + fsm_raspicam modules:
-
-NEEDS M2M_INCLUDE => source environment.sh and setup_variable_real.sh first
-
-```
-. install/setup.bash
-ros2 launch load_nodes ros2_real.launch.py
-```
-
-8. mocap2mav module:
-```
-cd ~/mocap2mav
-source setting_test.sh
-source build_package.sh
-./app_start.sh
-real
-```
-
-
-The other terminals don't change wrt SITL (1. does not exist in this kind of tests)
-
-## Mocap lab on the Pi (real drone)
-
-### Environment
-In every terminal on the Pi, from the workspace (no absolute paths needed, it finds itself):
+## Quick start
 ```bash
-cd vision_dashing_ws
-source mocap_environment.sh      # ROS 2 + workspace, M2M_MODE=1 (mocap)
-ros2 launch load_nodes ros2_mocap.launch.py mission_list:=list_mocap_home.txt
-```
-`mocap_optitrack` starts only after `time_synchro_gps_sys` has set the clock from GPS
-and exited, plus `mocap_after_gps_sync_s` (default 2 s): it needs a GPS fix.
+# mocap lab, on the Pi
+cd vision_dashing_ws && source mocap_environment.sh
+ros2 launch load_nodes ros2_mocap.launch.py mission_list:=list_mocap.txt
 
-### Letting the GPS sync set the clock (once, and after rebuilding it)
-`time_synchro_gps_sys` sets the Pi clock with `clock_settime`, which needs the
-`cap_sys_time` capability (instead of running it with sudo). A program with a
-capability ignores `LD_LIBRARY_PATH`, so the ROS libraries it uses must also be
-registered with the system loader. `pi_time_sync_setup.sh` does both:
-```bash
-cd vision_dashing_ws
-./pi_time_sync_setup.sh          # asks for the sudo password
-```
-Run it again after every `colcon build` of `time_synchro_gps_sys` (the rebuilt binary
-loses the capability) or of `px4_msgs`.
+# mocap sim, on the PC (PX4 SITL + agent running, see docs/simulation.md)
+cd vision_dashing_ws && source mocap_sim_env.sh
+ros2 launch load_nodes ros2_sim_mocap.launch.py
 
-What it does, if you prefer it by hand:
-1. Writes the library folders to `/etc/ld.so.conf.d/ros2_marea.conf` (one path per line):
-   ```
-   /opt/ros/humble/lib
-   /opt/ros/humble/lib/aarch64-linux-gnu
-   <workspace>/install/px4_msgs/lib
-   ```
-   (`<workspace>` = the full path of `vision_dashing_ws`, e.g. `/home/pi/MareaUav/vision_dashing_ws`.)
-2. Applies it: `sudo ldconfig`
-3. Gives the node the capability:
-   `sudo setcap cap_sys_time+ep install/time_synchro_gps_sys/lib/time_synchro_gps_sys/time_synchro_gps_sys_main`
-4. Checks: `getcap <that binary>` shows `cap_sys_time=ep`, and
-   `env -u LD_LIBRARY_PATH ldd <that binary> | grep "not found"` prints nothing.
+# analyse the recorded run
+python3 scripts/analysis/analyze_run.py ~/marea_bags/<bag>
+```
