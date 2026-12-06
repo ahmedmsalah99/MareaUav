@@ -143,7 +143,29 @@ def vector3_series(msgs):
     return {'t': a[:, 0], 'x': a[:, 1], 'y': a[:, 2], 'z': a[:, 3]}
 
 
-def build(bag):
+def gazebo_odom_series(msgs, origin):
+    """Gazebo plugin pose (nav_msgs/Odometry, Gazebo world ENU) -> PX4-local ENU, by
+    subtracting the drone's spawn position (PX4's local origin is where the drone spawned;
+    Gazebo and PX4 local axes are aligned)."""
+    ox, oy, oz = origin
+    a = _arr([(t, m.pose.pose.position.x - ox, m.pose.pose.position.y - oy, m.pose.pose.position.z - oz)
+              for t, m in msgs], 4)
+    return {'t': a[:, 0], 'x': a[:, 1], 'y': a[:, 2], 'z': a[:, 3]}
+
+
+def gazebo_attitude_series(msgs):
+    """Gazebo plugin pose orientation (ENU, body FLU) -> roll, pitch, yaw [rad]."""
+    if not msgs:
+        return None
+    t = np.array([tt for tt, _ in msgs])
+    r, p, y = quat_to_euler([(m.pose.pose.orientation.w, m.pose.pose.orientation.x,
+                              m.pose.pose.orientation.y, m.pose.pose.orientation.z) for _, m in msgs])
+    return {'t': t, 'roll': r, 'pitch': p, 'yaw': y}
+
+
+def build(bag, sim_origin=None):
+    """sim_origin: Gazebo world (x, y, z) of the drone's spawn, used to put the plain-sim pad
+    truth (Landing_Site/pose) in PX4's local frame. None: no plain-sim pad truth."""
     """bag: {topic: [(t, msg)]} -> dict of series (missing topics are left out)."""
     g = lambda name: bag.get(NS + '/' + name, [])
     s = {}
@@ -159,6 +181,10 @@ def build(bag):
         if g(topic):
             s['pad'] = with_velocity(pose_series(g(topic), mocap_pose_to_enu))
             break
+    if 'pad' not in s and sim_origin is not None and g('Landing_Site/pose'):
+        # Plain sim: the pad plugin's own pose is the truth; drone truth = PX4's estimate.
+        s['pad'] = with_velocity(gazebo_odom_series(g('Landing_Site/pose'), sim_origin))
+        s['truth'] = 'sim'
     if g('vision_position_estimate'):
         s['drone_est'] = odom_px4_enu_series(g('vision_position_estimate'))
 
@@ -185,6 +211,8 @@ def build(bag):
         if g(topic):
             s['pad_att'] = pose_attitude_series(g(topic))
             break
+    if 'pad_att' not in s and s.get('truth') == 'sim':
+        s['pad_att'] = gazebo_attitude_series(g('Landing_Site/pose'))
     if g('platform_center/n_tags'):
         s['n_tags'] = scalar_series(g('platform_center/n_tags'))
     for name in ('spa/estimate', 'spa/prediction'):

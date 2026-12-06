@@ -21,6 +21,18 @@ from metrics import run_metrics  # noqa: E402
 REPO = os.path.realpath(os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', '..'))
 DEFAULT_BOUNDARIES = os.path.join(REPO, 'vision_dashing_ws', 'src', 'mocap_boundaries_check',
                                   'config', 'mocap_boundaries.yaml')
+DEFAULT_WORLD = os.path.join(REPO, 'Firmware', 'worlds', 'iris.world')
+
+
+def spawn_from_world(path):
+    """(x, y, z) of the active (not commented) iris <pose> in a Gazebo world file, or None."""
+    import re
+    try:
+        text = re.sub(r'<!--.*?-->', '', open(path).read(), flags=re.S)
+        m = re.search(r'<uri>\s*model://iris\s*</uri>\s*<pose>([^<]+)</pose>', text)
+        return tuple(float(v) for v in m.group(1).split()[:3]) if m else None
+    except OSError:
+        return None
 
 
 def load_polygon(path):
@@ -48,13 +60,15 @@ def _safe(fig_fn, s, out_dir):
         return None
 
 
-def analyze(bag_path, out_dir=None, boundaries=DEFAULT_BOUNDARIES, pad_size=None):
+def analyze(bag_path, out_dir=None, boundaries=DEFAULT_BOUNDARIES, pad_size=None, sim_origin=None):
     from bag_io import read_bag
     bag_path = os.path.normpath(os.path.expanduser(bag_path))
     out_dir = out_dir or bag_path + '_analysis'
     os.makedirs(out_dir, exist_ok=True)
 
-    s = series.build(read_bag(bag_path))
+    if sim_origin is None:
+        sim_origin = spawn_from_world(DEFAULT_WORLD)
+    s = series.build(read_bag(bag_path), sim_origin)
     m = run_metrics(s)
     m = {'run': os.path.basename(bag_path), 'truth': s.get('truth', 'none'), **m}
 
@@ -75,8 +89,11 @@ def main():
     ap.add_argument('-o', '--out', help='output folder (default: <bag>_analysis)')
     ap.add_argument('--boundaries', default=DEFAULT_BOUNDARIES, help='mocap_boundaries.yaml (lab polygon)')
     ap.add_argument('--pad-size', type=float, help='pad side length [m]: draws the pad outline in touchdown.pdf')
+    ap.add_argument('--sim-origin', type=float, nargs=3, metavar=('X', 'Y', 'Z'),
+                    help='plain sim: Gazebo world position where the drone spawned (default: the iris '
+                         '<pose> in Firmware/worlds/iris.world)')
     a = ap.parse_args()
-    m, figs, out = analyze(a.bag, a.out, a.boundaries, a.pad_size)
+    m, figs, out = analyze(a.bag, a.out, a.boundaries, a.pad_size, tuple(a.sim_origin) if a.sim_origin else None)
     for k, v in m.items():
         print(f'{k:28s} {v}')
     print(f'\n{len(figs)} figures in {out}')
