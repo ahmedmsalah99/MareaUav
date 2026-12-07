@@ -379,6 +379,7 @@ def _comp_quantities(s):
                           pred=pred_at_target(sc.get('heave/prediction_velocity'), 'v', lambda t, v: v),
                           input=None)
     est, pa, pr, si = sc.get('spa/estimate'), sc.get('pad_att'), sc.get('spa/prediction'), sc.get('spa_input')
+    sr = sc.get('spa/estimate_rate')
     if est is not None and len(est['t']) and pa is not None and len(pa['t']) > 2:
         for k, tk in (('x', 'roll'), ('y', 'pitch')):
             for rate in (False, True):
@@ -386,7 +387,11 @@ def _comp_quantities(s):
                 Q[tk + ('_rate' if rate else '')] = dict(
                     label=tk + (' rate' if rate else ''), unit='deg/s' if rate else 'deg',
                     truth={'t': pa['t'], 'v': f(pa['t'], pa[tk])},
-                    est={'t': est['t'], 'v': f(est['t'], est[k])},
+                    # rate: SPA's own model rate when recorded (what the guidance uses),
+                    # else the derivative of the estimate (older bags)
+                    est=({'t': sr['t'], 'v': np.degrees(np.asarray(sr[k]))}
+                         if rate and sr is not None and len(sr['t'])
+                         else {'t': est['t'], 'v': f(est['t'], est[k])}),
                     pred=pred_at_target(pr, k, f),
                     input={'t': si['t'], 'v': f(si['t'], si[k])} if si is not None and len(si['t']) > 2 else None)
     return (t0, xl[1], _h_label(sc), Q) if Q else None

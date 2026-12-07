@@ -171,6 +171,14 @@ bool SPAObserver::update(double s_measured, double t_current)
     return true;
 }
 
+double SPAObserver::rateEstimate() const
+{
+    if (!initialized_) return 0.0;
+    double r = 0.0;
+    for (int i = 0; i < n_modes_; ++i) r += x_hat_(2 * i + 1);
+    return r;
+}
+
 double SPAObserver::predict(double T_pred) const
 {
     if (!initialized_) return 0.0;
