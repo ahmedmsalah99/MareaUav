@@ -61,10 +61,6 @@ public:
             "spa/estimate", 10);
         predict_pub_  = create_publisher<geometry_msgs::msg::Vector3Stamped>(
             "spa/prediction", 10);
-        // Roll/pitch/yaw RATES from the observer's model (its rate states), so
-        // consumers need not difference spa/estimate (noise x 1/dt).
-        rate_pub_     = create_publisher<geometry_msgs::msg::Vector3Stamped>(
-            "spa/estimate_rate", 10);
 
         // Wall timer drives all processing at timer_rate Hz.
         auto period = std::chrono::nanoseconds(static_cast<int64_t>(1e9 / timer_rate));
@@ -125,13 +121,11 @@ private:
         bool any_ready = false;
         bool calm[3]   = {false, false, false};
         double est[3]  = {0, 0, 0};
-        double rate[3] = {0, 0, 0};   // 0 on an axis without a mode (still pad)
         double pred[3] = {0, 0, 0};
 
         for (int i = 0; i < 3; ++i) {
             if (observers_[i].update(angles[i], now)) {
                 est[i]  = observers_[i].estimate();
-                rate[i] = observers_[i].rateEstimate();
                 pred[i] = observers_[i].predict(T_pred);
                 any_ready = true;
             } else if (!observers_[i].isInitialized() && identifiers_[i].isReady()) {
@@ -169,21 +163,12 @@ private:
         pred_msg.vector.y = pred[1];
         pred_msg.vector.z = pred[2];
         predict_pub_->publish(pred_msg);
-
-        auto rate_msg = geometry_msgs::msg::Vector3Stamped();
-        rate_msg.header.stamp    = stamp;
-        rate_msg.header.frame_id = "vessel";
-        rate_msg.vector.x = rate[0];
-        rate_msg.vector.y = rate[1];
-        rate_msg.vector.z = rate[2];
-        rate_pub_->publish(rate_msg);
     }
 
     rclcpp::Subscription<ulisse_msgs::msg::NavFilterData>::SharedPtr nav_filter_sub_;
     rclcpp::Subscription<std_msgs::msg::Float64>::SharedPtr horizon_sub_;
     rclcpp::Publisher<geometry_msgs::msg::Vector3Stamped>::SharedPtr estimate_pub_;
     rclcpp::Publisher<geometry_msgs::msg::Vector3Stamped>::SharedPtr predict_pub_;
-    rclcpp::Publisher<geometry_msgs::msg::Vector3Stamped>::SharedPtr rate_pub_;
     rclcpp::TimerBase::SharedPtr timer_;
 
     double last_calm_log_time_ = 0.0;
