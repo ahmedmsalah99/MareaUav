@@ -330,7 +330,7 @@ def _comp_focus(s, pred_keys):
         out['spa/prediction_horizon'] = s['spa/prediction_horizon']
         hc = horizon_at(s, out['spa/prediction_horizon']['t'][
             (out['spa/prediction_horizon']['t'] >= cw[0]) & (out['spa/prediction_horizon']['t'] <= cw[1])])
-        out['_h_comp'] = float(np.nanmedian(hc)) if len(hc) else np.nan
+        out['_h_comp'] = (float(np.nanmin(hc)), float(np.nanmax(hc))) if len(hc) else None
     for k in pred_keys:
         p = s.get(k)
         if p is None or not len(p['t']):
@@ -345,85 +345,148 @@ def _comp_focus(s, pred_keys):
 
 
 def _h_label(s):
-    if np.isfinite(s.get('_h_comp', np.nan)):
-        return f'(horizon ~{s["_h_comp"]:.2f} s in COMP)'
+    if s.get('_h_comp'):
+        lo, hi = s['_h_comp']
+        return f'(horizon {lo:.2f}-{hi:.2f} s)'
     hz = s.get('spa/prediction_horizon')
     return f'(horizon ~{float(np.nanmedian(hz["v"])):.2f} s)' if hz is not None and len(hz['t']) else ''
 
 
+def _comp_quantities(s):
+    """Everything the COMP prediction figures need, over the longest COMP phase.
+    Returns (t0, t_end, h_label, {name: q}) or None. Each q: label, unit, truth, est, pred,
+    input (each {'t','v'} or None; pred['t'] is the time it is FOR)."""
+    hv0 = s.get('heave/velocity')
+    sc, xl = _comp_focus(s, ('heave/prediction_velocity', 'spa/prediction'))
+    if sc is None:
+        return None
+    t0 = xl[0]
+    Q = {}
+
+    def pred_at_target(pr, key, f):
+        if pr is None or not len(pr['t']):
+            return None
+        tb = pr['t'] + horizon_at(sc, pr['t'])           # the time each prediction is for
+        keep = tb > np.r_[-np.inf, np.maximum.accumulate(tb)[:-1]]
+        return {'t': tb[keep], 'v': f(tb[keep], np.asarray(pr[key])[keep])}
+
+    p = sc.get('pad')
+    if hv0 is not None and p is not None and len(p['t']) > 2:
+        hv = sc.get('heave/velocity')
+        Q['heave'] = dict(label='heave velocity', unit='m/s',
+                          truth={'t': p['t'], 'v': _rate(p['t'], p['z'])},
+                          est={'t': hv['t'], 'v': hv['v']} if hv is not None and len(hv['t']) else None,
+                          pred=pred_at_target(sc.get('heave/prediction_velocity'), 'v', lambda t, v: v),
+                          input=None)
+    est, pa, pr, si = sc.get('spa/estimate'), sc.get('pad_att'), sc.get('spa/prediction'), sc.get('spa_input')
+    sr = sc.get('spa/estimate_rate')
+    if est is not None and len(est['t']) and pa is not None and len(pa['t']) > 2:
+        for k, tk in (('x', 'roll'), ('y', 'pitch')):
+            for rate in (False, True):
+                f = (lambda t, v: np.degrees(_rate(t, v))) if rate else (lambda t, v: np.degrees(v))
+                Q[tk + ('_rate' if rate else '')] = dict(
+                    label=tk + (' rate' if rate else ''), unit='deg/s' if rate else 'deg',
+                    truth={'t': pa['t'], 'v': f(pa['t'], pa[tk])},
+                    # rate: SPA's own model rate when recorded (what the guidance uses),
+                    # else the derivative of the estimate (older bags)
+                    est=({'t': sr['t'], 'v': np.degrees(np.asarray(sr[k]))}
+                         if rate and sr is not None and len(sr['t'])
+                         else {'t': est['t'], 'v': f(est['t'], est[k])}),
+                    pred=pred_at_target(pr, k, f),
+                    input={'t': si['t'], 'v': f(si['t'], si[k])} if si is not None and len(si['t']) > 2 else None)
+    return (t0, xl[1], _h_label(sc), Q) if Q else None
+
+
+def _err(q, src):
+    d = q.get(src)
+    if d is None or not len(d['t']):
+        return None
+    e = d['v'] - interp(q['truth'], 'v', d['t'])
+    return {'t': d['t'], 'v': e}
+
+
+_SRC = (('est', 'Estimate', EST), ('pred', 'Prediction, shifted forward by its horizon to the time it predicts', SP), ('input', 'Input (nav filter)', INPUT))
+
+
+def _values_fig(cq, names, out_dir, fname, truth_name='Truth'):
+    t0, t1, hl, Q = cq
+    names = [n for n in names if n in Q]
+    if not names:
+        return None
+    fig, axes = plt.subplots(len(names), 1, figsize=(W, 1.8 * len(names) + 0.6), sharex=True, squeeze=False)
+    for ax, n in zip(axes[:, 0], names):
+        q = Q[n]
+        ax.plot(q['truth']['t'] - t0, q['truth']['v'], label=truth_name, **TRUTH)
+        for src, lab, sty in _SRC:
+            if q.get(src) is not None and len(q[src]['t']):
+                ax.plot(q[src]['t'] - t0, q[src]['v'], label=lab + (f' {hl}' if src == 'pred' else ''), **sty)
+        ax.set_ylabel(f"{q['label']} [{q['unit']}]")
+        ax.set_xlim(0, t1 - t0)
+    axes[-1, 0].set_xlabel('time since COMP start [s] (longest COMP phase)')
+    fig.tight_layout()
+    return plots._save(fig, out_dir, fname)
+
+
+def _error_fig(cq, names, out_dir, fname):
+    """Error vs the truth over time (left) and its RMS over the COMP phase (right)."""
+    t0, t1, hl, Q = cq
+    names = [n for n in names if n in Q]
+    if not names:
+        return None
+    fig, axes = plt.subplots(len(names), 2, figsize=(W, 1.8 * len(names) + 0.6), squeeze=False,
+                             gridspec_kw={'width_ratios': [2.4, 1]})
+    for row, n in enumerate(names):
+        q, ax, axr = Q[n], axes[row, 0], axes[row, 1]
+        labels, vals, colors = [], [], []
+        for src, lab, sty in _SRC:
+            e = _err(q, src)
+            if e is None:
+                continue
+            ax.plot(e['t'] - t0, e['v'], label=lab + (f' {hl}' if src == 'pred' else ''), **sty)
+            ok = np.isfinite(e['v'])
+            if ok.any():
+                labels.append(lab.split(',')[0].split(' (')[0]); colors.append(sty['color'])
+                vals.append(float(np.sqrt(np.mean(e['v'][ok] ** 2))))
+        ax.axhline(0, color='0.5', lw=0.6)
+        ax.set_xlim(0, t1 - t0)
+        ax.set_ylabel(f"{q['label']} error [{q['unit']}]")
+        bars = axr.bar(range(len(vals)), vals, color=colors, width=0.6)
+        for b, v in zip(bars, vals):
+            axr.text(b.get_x() + b.get_width() / 2, v, f'{v:.2f}', ha='center', va='bottom', fontsize=7)
+        axr.set_xticks(range(len(vals))); axr.set_xticklabels(labels, fontsize=7)
+        axr.set_ylabel(f"RMS [{q['unit']}]")
+        axr.set_ylim(0, max(vals + [1e-9]) * 1.25)
+    axes[-1, 0].set_xlabel('time since COMP start [s] (longest COMP phase)')
+    axes[0, 1].set_title('RMS over COMP', fontsize=8)
+    fig.tight_layout()
+    return plots._save(fig, out_dir, fname)
+
+
+def _comp_figs(s, out_dir, names, fname, truth_name='Truth'):
+    cq = _comp_quantities(s)
+    if cq is None:
+        return None
+    a = _values_fig(cq, names, out_dir, fname, truth_name)
+    b = _error_fig(cq, names, out_dir, fname + '_error')
+    return [f for f in (a, b) if f] or None
+
+
 def heave_prediction(s, out_dir):
-    """Heave VELOCITY (what the landing uses): estimate and prediction vs the pad's true vertical
-    velocity; the prediction is drawn and compared at the time it predicts."""
-    hv, pv, p = s.get('heave/velocity'), s.get('heave/prediction_velocity'), s.get('pad')
-    if hv is None or p is None or len(hv['t']) == 0:
-        return None
-    s, xl = _comp_focus(s, ('heave/prediction_velocity',))
-    if s is None:
-        return None
-    hv, pv, p = s.get('heave/velocity'), s.get('heave/prediction_velocity'), s.get('pad')
-    if hv is None or p is None or not len(hv['t']):
-        return None
-    t0 = xl[0]
-    truth = {'t': p['t'], 'v': _rate(p['t'], p['z'])}
-    fig, (a1, a2) = plt.subplots(2, 1, figsize=(W, 3.6), sharex=True)
-    _pred_vs_truth(a1, a2, s, t0, truth, hv, pv, 1.0, _h_label(s),
-                   ('Pad truth', 'Estimate', 'Prediction'))
-    a1.set_ylabel('heave velocity [m/s]'); a2.set_ylabel('error [m/s]')
-    a2.set_xlabel('time since COMP start [s] (longest COMP phase)')
-    for ax in (a1, a2):
-        ax.set_xlim(0, xl[1] - xl[0])
-    fig.tight_layout()
-    return plots._save(fig, out_dir, 'heave_prediction')
+    """Heave VELOCITY over the longest COMP phase: truth, estimate and prediction (at the time it
+    predicts) -> heave_prediction; their errors over time and RMS -> heave_prediction_error."""
+    return _comp_figs(s, out_dir, ['heave'], 'heave_prediction', 'Pad truth')
 
 
-def spa_prediction(s, out_dir):
-    """Pad roll/pitch AND their rates: SPA estimate and prediction vs truth (left) and the errors
-    (right). Rates are the time derivatives of the angles (truth and SPA alike); the prediction
-    is drawn and compared at the time it predicts."""
-    s, xl = _comp_focus(s, ('spa/prediction',))
-    if s is None:
-        return None
-    est, pa = s.get('spa/estimate'), s.get('pad_att')
-    if est is None or not len(est['t']):
-        return None
-    pr = s.get('spa/prediction')
-    t0 = xl[0]
-    cols = 2 if pa is not None else 1
-    fig, axes = plt.subplots(4, cols, figsize=(W, 6.4), sharex=True, squeeze=False,
-                             gridspec_kw={'width_ratios': [1.6, 1]} if cols == 2 else None)
-    for row, (k, tk) in enumerate((('x', 'roll'), ('y', 'pitch'))):
-        for kind in (0, 1):                       # 0: angle [deg], 1: rate [deg/s]
-            r = row * 2 + kind
-            f = (lambda t, v: np.degrees(v)) if kind == 0 else (lambda t, v: np.degrees(_rate(t, v)))
-            e = {'t': est['t'], 'v': f(est['t'], est[k])}
-            pp = None
-            if pr is not None and len(pr['t']):
-                # rate along the time each prediction is FOR (see _pred_vs_truth), so a change
-                # of horizon is not mistaken for a rate
-                tb = pr['t'] + horizon_at(s, pr['t'])
-                keep = tb > np.r_[-np.inf, np.maximum.accumulate(tb)[:-1]]   # strictly forward in target time
-                pp = {'t': pr['t'][keep], 'v': f(tb[keep], np.asarray(pr[k])[keep])}
-            if pa is not None:
-                tr = {'t': pa['t'], 'v': f(pa['t'], pa[tk])}
-                _pred_vs_truth(axes[r, 0], axes[r, 1], s, t0, tr, e, pp, 1.0, _h_label(s),
-                               ('Truth', 'SPA estimate', 'SPA prediction'))
-                si = s.get('spa_input')
-                if si is not None and len(si['t']) > 2:
-                    # SPA's input vs the truth: the part of SPA's error that is not SPA's.
-                    iv = f(si['t'], si[k])
-                    axes[r, 0].plot(si['t'] - t0, iv, label='SPA input (nav filter)', **INPUT)
-                    axes[r, 1].plot(si['t'] - t0, iv - interp(tr, 'v', si['t']),
-                                    label='_nolegend_', **INPUT)
-                axes[r, 1].set_ylabel('error' + (' [deg]' if kind == 0 else ' [deg/s]'))
-            else:
-                axes[r, 0].plot(e['t'] - t0, e['v'], label='SPA estimate', **EST)
-            axes[r, 0].set_ylabel(f'{tk}' + (' [deg]' if kind == 0 else ' rate [deg/s]'))
-    for ax in axes.flat:
-        ax.set_xlim(0, xl[1] - xl[0])
-    for ax in axes[-1]:
-        ax.set_xlabel('time since COMP start [s]')
-    fig.tight_layout()
-    return plots._save(fig, out_dir, 'spa_prediction')
+def spa_angles(s, out_dir):
+    """Pad roll and pitch over the longest COMP phase: truth, SPA estimate, SPA prediction, SPA's
+    input -> spa_angles; errors over time and RMS -> spa_angles_error."""
+    return _comp_figs(s, out_dir, ['roll', 'pitch'], 'spa_angles')
+
+
+def spa_rates(s, out_dir):
+    """Roll and pitch RATES (time derivatives of the angles), same layout -> spa_rates,
+    spa_rates_error."""
+    return _comp_figs(s, out_dir, ['roll_rate', 'pitch_rate'], 'spa_rates')
 
 
 def spa_horizon(s):
@@ -481,4 +544,4 @@ def link_quality(s, out_dir):
 
 ALL = [trajectory_3d, position_tracking, velocity_tracking,
        attitude, tracking_error, vision_quality, height_sources, pad_motion,
-       heave_prediction, spa_prediction, relative_motion, link_quality]
+       heave_prediction, spa_angles, spa_rates, relative_motion, link_quality]

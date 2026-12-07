@@ -228,7 +228,7 @@ def build(bag, sim_origin=None):
         s['pad_att'] = gazebo_attitude_series(g('Landing_Site/pose'))
     if g('platform_center/n_tags'):
         s['n_tags'] = scalar_series(g('platform_center/n_tags'))
-    for name in ('spa/estimate', 'spa/prediction'):
+    for name in ('spa/estimate', 'spa/estimate_rate', 'spa/prediction'):
         if g(name):
             s[name] = vector3_series(g(name))
     # SPA's own input: the boat's angles from the nav filter (same frame as spa/estimate).

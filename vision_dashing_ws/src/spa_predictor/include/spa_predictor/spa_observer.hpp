@@ -36,6 +36,9 @@ public:
 
     // Current signal estimate (sum of all modes + offset).
     double estimate() const { return estimate_; }
+    // Model rate: sum of the modes' rate states (the derivative the observer
+    // carries anyway) [unit/s]. Smooth, no differencing of the estimate.
+    double rateEstimate() const;
 
     // Predicted signal at t_current + T_pred seconds (Eq. 9).
     double predict(double T_pred) const;

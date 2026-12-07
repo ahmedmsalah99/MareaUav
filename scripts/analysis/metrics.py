@@ -358,6 +358,12 @@ def disturbance_and_tracking(s):
                     continue
                 f = (lambda t, v: np.degrees(v)) if not quantity else (lambda t, v: np.degrees(_rate(t, v)))
                 truth = {'t': pa['t'], 'v': f(pa['t'], pa[ang])}
+                sr = s.get('spa/estimate_rate')
+                if quantity and kind == 'est' and sr is not None and len(sr['t']):
+                    # SPA's own model rate (what the guidance uses), not a derivative
+                    out[f'{key}_rms_{unit}'], out[f'{key}_max_{unit}'] = _err(
+                        sr['t'], np.degrees(np.asarray(sr[k])), truth, 0.0)
+                    continue
                 shift = horizon_at(s, src['t']) if kind == 'pred' else 0.0
                 # A prediction's rate is taken along the time it predicts for (t + horizon),
                 # otherwise a change of horizon shows up as a fake rate.

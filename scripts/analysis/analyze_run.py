@@ -82,7 +82,10 @@ def analyze(bag_path, out_dir=None, boundaries=DEFAULT_BOUNDARIES, pad_size=None
         json.dump(m, f, indent=2)
     with open(os.path.join(out_dir, 'metrics.csv'), 'w', newline='') as f:
         w = csv.writer(f); w.writerow(m.keys()); w.writerow(m.values())
-    return m, [p for p in figs if p], out_dir
+    flat = []
+    for p in figs:                      # a figure function may save several files
+        flat.extend(p if isinstance(p, (list, tuple)) else [p])
+    return m, [p for p in flat if p], out_dir
 
 
 def main():
