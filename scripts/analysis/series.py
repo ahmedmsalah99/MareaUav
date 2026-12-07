@@ -231,6 +231,12 @@ def build(bag, sim_origin=None):
     for name in ('spa/estimate', 'spa/prediction'):
         if g(name):
             s[name] = vector3_series(g(name))
+    # SPA's own input: the boat's angles from the nav filter (same frame as spa/estimate).
+    nav = bag.get('/ulisse/nav_filter/data', [])
+    if nav:
+        a = _arr([(t, m.bodyframe_angular_position.roll, m.bodyframe_angular_position.pitch)
+                  for t, m in nav], 3)
+        s['spa_input'] = {'t': a[:, 0], 'x': a[:, 1], 'y': a[:, 2]}
     if g('spa/prediction_horizon'):
         s['spa/prediction_horizon'] = scalar_series(g('spa/prediction_horizon'))
     s = {k: v for k, v in s.items() if v is not None}

@@ -73,7 +73,7 @@ INIT.
 | `height_sources.pdf` | height above the pad: camera, sonar (valid), truth, camera/sonar handover height |
 | `pad_motion.pdf` | sea state: pad heave, roll, pitch over time with their power spectra (peak frequency) |
 | `heave_prediction.pdf` | heave **velocity** over the **longest COMP phase**: estimate and prediction vs the pad's true vertical velocity; prediction plotted and compared at t + horizon |
-| `spa_prediction.pdf` | over the **longest COMP phase**: pad roll, roll rate, pitch, pitch rate: SPA estimate and prediction vs truth (rates = smoothed derivative of the angles), errors on the right |
+| `spa_prediction.pdf` | over the **longest COMP phase**: pad roll, roll rate, pitch, pitch rate: SPA estimate and prediction vs truth (rates = smoothed derivative of the angles), errors on the right. Dotted: SPA's input (nav filter angles) and its difference from the truth, i.e. the part of the error that is not SPA's. Predictions are kept when the time they predict for is inside COMP, so the start is covered |
 | `relative_motion.pdf` | drone-pad relative height and vertical speed over the landing, GO and touchdown marked |
 | `link_quality.pdf` | time between messages (rate, p99, max gap) of PX4 odometry, vision, sonar, mocap |
 | `compare_vs_sea_state.pdf` | (compare_runs) touchdown error, relative v_z, landing time, COMP tracking vs pad heave std |

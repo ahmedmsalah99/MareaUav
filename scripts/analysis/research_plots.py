@@ -16,6 +16,8 @@ import plots
 from metrics import detect_touchdown, first_time, longest_comp, state_segments
 from series import horizon_at, interp
 
+INPUT = dict(color=plots.OKABE[2], lw=0.9, ls=':')   # SPA's input (nav filter angles)
+
 W, OKABE, EST, SP, TRUTH, PAD = plots.W, plots.OKABE, plots.EST, plots.SP, plots.TRUTH, plots.PAD
 
 
@@ -295,7 +297,7 @@ def _rate(t, x, win=0.2):
         return np.full_like(x, np.nan)
     d = np.gradient(x, t)
     n = max(1, int(round(win / max(np.median(np.diff(t)), 1e-6))))
-    return np.convolve(d, np.ones(n) / n, mode='same') if n > 1 else d
+    return (np.convolve(d, np.ones(n), mode='same') / np.convolve(np.ones_like(d), np.ones(n), mode='same')) if n > 1 else d
 
 
 def _pred_vs_truth(ax_v, ax_e, s, t0, truth, est, pred, scale, h_label, names):
@@ -313,25 +315,38 @@ def _pred_vs_truth(ax_v, ax_e, s, t0, truth, est, pred, scale, h_label, names):
     ax_e.axhline(0, color='0.5', lw=0.6)
 
 
-def _comp_focus(s, keys):
-    """Cut the prediction figures to the longest COMP segment: estimates/predictions sampled
-    in it, truth up to its end + the horizon (the last predictions are for that time).
-    Returns (s, xlim) or (None, None) without a COMP segment."""
+def _comp_focus(s, pred_keys):
+    """Cut the prediction figures to the longest COMP segment. Everything is cut by sample
+    time, except predictions, which are kept when the time they PREDICT FOR is inside COMP
+    (so predictions made just before COMP cover its start). Returns (s, (start, end)) or
+    (None, None) without a COMP segment."""
     cw = longest_comp(s)
     if cw is None:
         return None, None
-    hz = s.get('spa/prediction_horizon')
-    hc = horizon_at(s, np.array([cw[0], cw[1]])) if hz is not None and len(hz['t']) else [0.0]
-    in_comp = hz['v'][(hz['t'] >= cw[0]) & (hz['t'] <= cw[1])] if hz is not None else []
-    hmax = float(np.nanmax(np.concatenate([np.atleast_1d(hc), in_comp]))) if len(hc) else 0.0
-    out = plots.crop(s, (cw[0], cw[1] + hmax))
-    for k in keys:
-        if out.get(k) is not None:
-            out[k] = plots.crop({k: out[k]}, cw)[k]
-    return out, (cw[0], cw[1] + hmax)
+    out = plots.crop(s, cw)
+    # Keep the horizon uncut: predictions made before COMP (for times inside it) need the
+    # horizon that was in use when they were made. Label it with the COMP-time values.
+    if s.get('spa/prediction_horizon') is not None:
+        out['spa/prediction_horizon'] = s['spa/prediction_horizon']
+        hc = horizon_at(s, out['spa/prediction_horizon']['t'][
+            (out['spa/prediction_horizon']['t'] >= cw[0]) & (out['spa/prediction_horizon']['t'] <= cw[1])])
+        out['_h_comp'] = float(np.nanmedian(hc)) if len(hc) else np.nan
+    for k in pred_keys:
+        p = s.get(k)
+        if p is None or not len(p['t']):
+            continue
+        tp = p['t'] + horizon_at(s, p['t'])
+        # in COMP, and strictly forward in target time (when the horizon shrinks, later
+        # predictions can be for EARLIER times than ones already made: keep the first)
+        fwd = tp > np.r_[-np.inf, np.maximum.accumulate(tp)[:-1]]
+        m = (tp >= cw[0]) & (tp <= cw[1]) & fwd
+        out[k] = {kk: (np.asarray(v)[m] if np.shape(v) == np.shape(p['t']) else v) for kk, v in p.items()}
+    return out, cw
 
 
 def _h_label(s):
+    if np.isfinite(s.get('_h_comp', np.nan)):
+        return f'(horizon ~{s["_h_comp"]:.2f} s in COMP)'
     hz = s.get('spa/prediction_horizon')
     return f'(horizon ~{float(np.nanmedian(hz["v"])):.2f} s)' if hz is not None and len(hz['t']) else ''
 
@@ -342,7 +357,7 @@ def heave_prediction(s, out_dir):
     hv, pv, p = s.get('heave/velocity'), s.get('heave/prediction_velocity'), s.get('pad')
     if hv is None or p is None or len(hv['t']) == 0:
         return None
-    s, xl = _comp_focus(s, ('heave/velocity', 'heave/prediction_velocity'))
+    s, xl = _comp_focus(s, ('heave/prediction_velocity',))
     if s is None:
         return None
     hv, pv, p = s.get('heave/velocity'), s.get('heave/prediction_velocity'), s.get('pad')
@@ -365,7 +380,7 @@ def spa_prediction(s, out_dir):
     """Pad roll/pitch AND their rates: SPA estimate and prediction vs truth (left) and the errors
     (right). Rates are the time derivatives of the angles (truth and SPA alike); the prediction
     is drawn and compared at the time it predicts."""
-    s, xl = _comp_focus(s, ('spa/estimate', 'spa/prediction'))
+    s, xl = _comp_focus(s, ('spa/prediction',))
     if s is None:
         return None
     est, pa = s.get('spa/estimate'), s.get('pad_att')
@@ -381,11 +396,24 @@ def spa_prediction(s, out_dir):
             r = row * 2 + kind
             f = (lambda t, v: np.degrees(v)) if kind == 0 else (lambda t, v: np.degrees(_rate(t, v)))
             e = {'t': est['t'], 'v': f(est['t'], est[k])}
-            pp = {'t': pr['t'], 'v': f(pr['t'], pr[k])} if pr is not None else None
+            pp = None
+            if pr is not None and len(pr['t']):
+                # rate along the time each prediction is FOR (see _pred_vs_truth), so a change
+                # of horizon is not mistaken for a rate
+                tb = pr['t'] + horizon_at(s, pr['t'])
+                keep = tb > np.r_[-np.inf, np.maximum.accumulate(tb)[:-1]]   # strictly forward in target time
+                pp = {'t': pr['t'][keep], 'v': f(tb[keep], np.asarray(pr[k])[keep])}
             if pa is not None:
                 tr = {'t': pa['t'], 'v': f(pa['t'], pa[tk])}
                 _pred_vs_truth(axes[r, 0], axes[r, 1], s, t0, tr, e, pp, 1.0, _h_label(s),
                                ('Truth', 'SPA estimate', 'SPA prediction'))
+                si = s.get('spa_input')
+                if si is not None and len(si['t']) > 2:
+                    # SPA's input vs the truth: the part of SPA's error that is not SPA's.
+                    iv = f(si['t'], si[k])
+                    axes[r, 0].plot(si['t'] - t0, iv, label='SPA input (nav filter)', **INPUT)
+                    axes[r, 1].plot(si['t'] - t0, iv - interp(tr, 'v', si['t']),
+                                    label='_nolegend_', **INPUT)
                 axes[r, 1].set_ylabel('error' + (' [deg]' if kind == 0 else ' [deg/s]'))
             else:
                 axes[r, 0].plot(e['t'] - t0, e['v'], label='SPA estimate', **EST)
