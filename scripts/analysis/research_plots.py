@@ -13,7 +13,7 @@ import matplotlib.pyplot as plt
 from mpl_toolkits.mplot3d import Axes3D  # noqa: F401  (registers the 3-D projection)
 
 import plots
-from metrics import detect_touchdown, first_time, state_segments
+from metrics import detect_touchdown, first_time, longest_comp, state_segments
 from series import horizon_at, interp
 
 W, OKABE, EST, SP, TRUTH, PAD = plots.W, plots.OKABE, plots.EST, plots.SP, plots.TRUTH, plots.PAD
@@ -313,6 +313,22 @@ def _pred_vs_truth(ax_v, ax_e, s, t0, truth, est, pred, scale, h_label, names):
     ax_e.axhline(0, color='0.5', lw=0.6)
 
 
+def _comp_focus(s, keys):
+    """Cut the prediction figures to the longest COMP segment: estimates/predictions sampled
+    in it, truth up to its end + the horizon (the last predictions are for that time).
+    Returns (s, xlim) or (None, None) without a COMP segment."""
+    cw = longest_comp(s)
+    if cw is None:
+        return None, None
+    hz = s.get('spa/prediction_horizon')
+    hmax = float(np.nanmax(hz['v'])) if hz is not None and len(hz['t']) else 0.0
+    out = plots.crop(s, (cw[0], cw[1] + hmax))
+    for k in keys:
+        if out.get(k) is not None:
+            out[k] = plots.crop({k: out[k]}, cw)[k]
+    return out, (cw[0], cw[1] + hmax)
+
+
 def _h_label(s):
     hz = s.get('spa/prediction_horizon')
     return f'(horizon ~{float(np.nanmedian(hz["v"])):.2f} s)' if hz is not None and len(hz['t']) else ''
@@ -324,17 +340,21 @@ def heave_prediction(s, out_dir):
     hv, pv, p = s.get('heave/velocity'), s.get('heave/prediction_velocity'), s.get('pad')
     if hv is None or p is None or len(hv['t']) == 0:
         return None
-    if pv is not None and len(pv['t']):
-        s = plots.crop(s, (float(pv['t'][0]), float(pv['t'][-1])))
-        hv, pv, p = s['heave/velocity'], s['heave/prediction_velocity'], s['pad']
-    t0 = plots._t0(s)
+    s, xl = _comp_focus(s, ('heave/velocity', 'heave/prediction_velocity'))
+    if s is None:
+        return None
+    hv, pv, p = s.get('heave/velocity'), s.get('heave/prediction_velocity'), s.get('pad')
+    if hv is None or p is None or not len(hv['t']):
+        return None
+    t0 = xl[0]
     truth = {'t': p['t'], 'v': _rate(p['t'], p['z'])}
     fig, (a1, a2) = plt.subplots(2, 1, figsize=(W, 3.6), sharex=True)
     _pred_vs_truth(a1, a2, s, t0, truth, hv, pv, 1.0, _h_label(s),
                    ('Pad truth', 'Estimate', 'Prediction'))
-    a1.set_ylabel('heave velocity [m/s]'); a2.set_ylabel('error [m/s]'); a2.set_xlabel('time [s]')
+    a1.set_ylabel('heave velocity [m/s]'); a2.set_ylabel('error [m/s]')
+    a2.set_xlabel('time since COMP start [s] (longest COMP phase)')
     for ax in (a1, a2):
-        plots._shade_states(ax, s, t0)
+        ax.set_xlim(0, xl[1] - xl[0])
     fig.tight_layout()
     return plots._save(fig, out_dir, 'heave_prediction')
 
@@ -343,11 +363,14 @@ def spa_prediction(s, out_dir):
     """Pad roll/pitch AND their rates: SPA estimate and prediction vs truth (left) and the errors
     (right). Rates are the time derivatives of the angles (truth and SPA alike); the prediction
     is drawn and compared at the time it predicts."""
+    s, xl = _comp_focus(s, ('spa/estimate', 'spa/prediction'))
+    if s is None:
+        return None
     est, pa = s.get('spa/estimate'), s.get('pad_att')
-    if est is None:
+    if est is None or not len(est['t']):
         return None
     pr = s.get('spa/prediction')
-    t0 = plots._t0(s)
+    t0 = xl[0]
     cols = 2 if pa is not None else 1
     fig, axes = plt.subplots(4, cols, figsize=(W, 6.4), sharex=True, squeeze=False,
                              gridspec_kw={'width_ratios': [1.6, 1]} if cols == 2 else None)
@@ -365,8 +388,10 @@ def spa_prediction(s, out_dir):
             else:
                 axes[r, 0].plot(e['t'] - t0, e['v'], label='SPA estimate', **EST)
             axes[r, 0].set_ylabel(f'{tk}' + (' [deg]' if kind == 0 else ' rate [deg/s]'))
+    for ax in axes.flat:
+        ax.set_xlim(0, xl[1] - xl[0])
     for ax in axes[-1]:
-        ax.set_xlabel('time [s]')
+        ax.set_xlabel('time since COMP start [s]')
     fig.tight_layout()
     return plots._save(fig, out_dir, 'spa_prediction')
 
