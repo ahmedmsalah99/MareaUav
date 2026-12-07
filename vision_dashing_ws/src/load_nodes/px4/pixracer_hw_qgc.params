@@ -6,7 +6,7 @@
 1	1	BAT1_N_CELLS	4	6
 1	1	BAT1_V_EMPTY	3.7	9
 1	1	BAT1_V_CHARGED	4.2	9
-1	1	BAT1_V_DIV	18.40913773	9
+1	1	BAT1_V_DIV	10.2674053	9
 # Barometers: external LPS33HW first, internal off. Check the indices with `listener sensor_baro` (device_id); swap if the external one is index 0.
 1	1	CAL_BARO1_PRIO	100	6
 1	1	CAL_BARO0_PRIO	0	6
