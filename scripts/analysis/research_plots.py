@@ -330,7 +330,7 @@ def _comp_focus(s, pred_keys):
         out['spa/prediction_horizon'] = s['spa/prediction_horizon']
         hc = horizon_at(s, out['spa/prediction_horizon']['t'][
             (out['spa/prediction_horizon']['t'] >= cw[0]) & (out['spa/prediction_horizon']['t'] <= cw[1])])
-        out['_h_comp'] = float(np.nanmedian(hc)) if len(hc) else np.nan
+        out['_h_comp'] = (float(np.nanmin(hc)), float(np.nanmax(hc))) if len(hc) else None
     for k in pred_keys:
         p = s.get(k)
         if p is None or not len(p['t']):
@@ -345,8 +345,9 @@ def _comp_focus(s, pred_keys):
 
 
 def _h_label(s):
-    if np.isfinite(s.get('_h_comp', np.nan)):
-        return f'(~{s["_h_comp"]:.2f} s in COMP)'
+    if s.get('_h_comp'):
+        lo, hi = s['_h_comp']
+        return f'(horizon {lo:.2f}-{hi:.2f} s)'
     hz = s.get('spa/prediction_horizon')
     return f'(horizon ~{float(np.nanmedian(hz["v"])):.2f} s)' if hz is not None and len(hz['t']) else ''
 
