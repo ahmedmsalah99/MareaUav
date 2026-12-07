@@ -341,4 +341,4 @@ def go_nogo(s, out_dir):
     return _save(fig, out_dir, 'go_nogo')
 
 
-ALL = [height_states, vision_error, sonar_vs_truth, sonar_calibration, sonar_timing_fig, heave, go_nogo]   # + trajectory_top, touchdown (extra args)
+ALL = [height_states, vision_error, sonar_vs_truth, sonar_calibration, sonar_timing_fig, go_nogo]   # + trajectory_top, touchdown (extra args)

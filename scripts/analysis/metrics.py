@@ -309,31 +309,42 @@ def disturbance_and_tracking(s):
     out['tags_mean'] = float(np.mean(nt['v'])) if nt is not None and len(nt['t']) else NAN
     out['pad_seen_fraction'] = float(np.mean(nt['v'] > 0)) if nt is not None and len(nt['t']) else NAN
 
-    hp, pr = s.get('heave/position'), s.get('heave/prediction_position')
-    out['heave_est_rms_m'] = out['heave_pred_rms_m'] = NAN
-    if pad is not None and hp is not None and len(hp['t']):
-        truth = {'t': pad['t'], 'v': pad['z'] - np.nanmean(pad['z'])}
-        e = hp['v'] - interp(truth, 'v', hp['t'])
-        out['heave_est_rms_m'] = float(np.sqrt(np.nanmean(e ** 2)))
-        if pr is not None and len(pr['t']):
-            e = pr['v'] - interp(truth, 'v', pr['t'] + horizon_at(s, pr['t']))
-            out['heave_pred_rms_m'] = float(np.sqrt(np.nanmean(e ** 2)))
+    def _rate(t, x, win=0.2):
+        if len(t) < 3:
+            return np.full(len(t), np.nan)
+        d = np.gradient(np.asarray(x, float), t)
+        n = max(1, int(round(win / max(np.median(np.diff(t)), 1e-6))))
+        return np.convolve(d, np.ones(n) / n, mode='same') if n > 1 else d
 
-    # SPA (pad roll/pitch): estimate vs truth, prediction vs truth at t + horizon [deg].
+    def _err(src_t, src_v, truth, shift):
+        e = np.asarray(src_v) - interp(truth, 'v', np.asarray(src_t) + shift)
+        e = e[np.isfinite(e)]
+        return (float(np.sqrt(np.mean(e ** 2))), float(np.max(np.abs(e)))) if len(e) else (NAN, NAN)
+
+    # Heave VELOCITY (what the landing uses) vs the pad's true vertical velocity [m/s].
+    hv, pv = s.get('heave/velocity'), s.get('heave/prediction_velocity')
+    for key in ('heave_vel_est_rms_mps', 'heave_vel_est_max_mps', 'heave_vel_pred_rms_mps', 'heave_vel_pred_max_mps'):
+        out[key] = NAN
+    if pad is not None and hv is not None and len(hv['t']):
+        truth = {'t': pad['t'], 'v': _rate(pad['t'], pad['z'])}
+        out['heave_vel_est_rms_mps'], out['heave_vel_est_max_mps'] = _err(hv['t'], hv['v'], truth, 0.0)
+        if pv is not None and len(pv['t']):
+            out['heave_vel_pred_rms_mps'], out['heave_vel_pred_max_mps'] = _err(
+                pv['t'], pv['v'], truth, horizon_at(s, pv['t']))
+
+    # SPA: roll/pitch angle [deg] and rate [deg/s], estimate and prediction (at t + horizon).
     est, pr = s.get('spa/estimate'), s.get('spa/prediction')
     hz = s.get('spa/prediction_horizon')
     out['spa_horizon_s'] = float(np.nanmedian(hz['v'])) if est is not None and hz is not None and len(hz['t']) else NAN
     for ang, k in (('roll', 'x'), ('pitch', 'y')):
-        for kind, src in (('est', est), ('pred', pr)):
-            dt = horizon_at(s, src['t']) if kind == 'pred' and src is not None else 0.0
-            key = f'spa_{ang}_{kind}'
-            out[key + '_rms_deg'] = out[key + '_max_deg'] = NAN
-            if src is None or pa is None or not len(src['t']):
-                continue
-            tr = {'t': pa['t'], 'v': np.degrees(pa[ang])}
-            e = np.degrees(src[k]) - interp(tr, 'v', src['t'] + dt)
-            e = e[np.isfinite(e)]
-            if len(e):
-                out[key + '_rms_deg'] = float(np.sqrt(np.mean(e ** 2)))
-                out[key + '_max_deg'] = float(np.max(np.abs(e)))
+        for quantity, unit in (('', 'deg'), ('_rate', 'degps')):
+            for kind, src in (('est', est), ('pred', pr)):
+                key = f'spa_{ang}{quantity}_{kind}'
+                out[f'{key}_rms_{unit}'] = out[f'{key}_max_{unit}'] = NAN
+                if src is None or pa is None or not len(src['t']):
+                    continue
+                f = (lambda t, v: np.degrees(v)) if not quantity else (lambda t, v: np.degrees(_rate(t, v)))
+                truth = {'t': pa['t'], 'v': f(pa['t'], pa[ang])}
+                shift = horizon_at(s, src['t']) if kind == 'pred' else 0.0
+                out[f'{key}_rms_{unit}'], out[f'{key}_max_{unit}'] = _err(src['t'], f(src['t'], src[k]), truth, shift)
     return out
