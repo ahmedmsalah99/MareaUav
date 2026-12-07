@@ -166,10 +166,6 @@ public:
       "spa/estimate", rclcpp::QoS(rclcpp::KeepLast(1)),
       std::bind(&AutomaticNode::onSpaEstimate, this, std::placeholders::_1));
 
-    spa_rate_sub_ = create_subscription<geometry_msgs::msg::Vector3Stamped>(
-      "spa/estimate_rate", rclcpp::QoS(rclcpp::KeepLast(1)),
-      std::bind(&AutomaticNode::onSpaEstimateRate, this, std::placeholders::_1));
-
     spa_prediction_sub_ = create_subscription<geometry_msgs::msg::Vector3Stamped>(
       "spa/prediction", rclcpp::QoS(rclcpp::KeepLast(1)),
       std::bind(&AutomaticNode::onSpaPrediction, this, std::placeholders::_1));
@@ -247,6 +243,7 @@ public:
     last_ultrasonic_time_ = epoch;
     last_spa_time_        = epoch;
     last_heave_time_      = epoch;
+    last_spa_est_stamp_   = epoch;
     last_loop_time_       = epoch;
     last_pad_imu_time_    = epoch;
     last_drone_accel_time_ = epoch;
@@ -536,25 +533,40 @@ private:
 
   // ── Sea-state callbacks (SPA predictor + heave estimator) ───────────────────
 
-  // spa/estimate carries the current roll/pitch/yaw estimate [rad].
+  // spa/estimate carries the current roll/pitch/yaw estimate. We finite-difference
+  // roll and pitch here to obtain the angular rates used by the calm-sea gate.
   void onSpaEstimate(const geometry_msgs::msg::Vector3Stamped::SharedPtr msg)
   {
     const double roll  = msg->vector.x;
     const double pitch = msg->vector.y;
+    const rclcpp::Time stamp(msg->header.stamp);
+
+    if (spa_est_init_) {
+      const double dt = (stamp - last_spa_est_stamp_).seconds();
+      if (dt > 1e-3) {
+        // Raw finite-difference rates are noisy — smooth each with a moving average.
+        sea_state_.rollRate  = movingAverage(roll_rate_buf_,  (roll  - prev_spa_roll_)  / dt);
+        sea_state_.pitchRate = movingAverage(pitch_rate_buf_, (pitch - prev_spa_pitch_) / dt);
+      }
+    }
+    spa_est_init_       = true;
+    prev_spa_roll_      = roll;
+    prev_spa_pitch_     = pitch;
+    last_spa_est_stamp_ = stamp;
+
     sea_state_.roll  = roll;
     sea_state_.pitch = pitch;
   }
 
-  // spa/estimate_rate: roll/pitch rates from SPA's observer model [rad/s], used by
-  // the calm-sea and GO rate gates. Replaces differencing spa/estimate here (that
-  // multiplied the angle noise by 1/dt and needed a 10-sample moving average,
-  // ~0.5 s late).
-  void onSpaEstimateRate(const geometry_msgs::msg::Vector3Stamped::SharedPtr msg)
+  // Push a sample into a fixed-length window and return its mean.
+  double movingAverage(std::deque<double> & buf, double sample)
   {
-    sea_state_.rollRate  = msg->vector.x;
-    sea_state_.pitchRate = msg->vector.y;
+    buf.push_back(sample);
+    if (buf.size() > kRateWindow) buf.pop_front();
+    double sum = 0.0;
+    for (double v : buf) sum += v;
+    return sum / static_cast<double>(buf.size());
   }
-
 
   // spa/prediction marks the SPA pipeline as active; used for the freshness check.
   void onSpaPrediction(const geometry_msgs::msg::Vector3Stamped::SharedPtr msg)
@@ -694,7 +706,15 @@ private:
 
   // Sea-state freshness window [s]: SPA/heave data older than this is "outdated".
   static constexpr double kSeaStale = 0.5;
+  // Moving-average window for the (noisy) finite-differenced roll/pitch rates.
+  static constexpr std::size_t kRateWindow = 10;
+  bool             spa_est_init_   {false};
+  double           prev_spa_roll_  {0.0};
+  double           prev_spa_pitch_ {0.0};
+  rclcpp::Time     last_spa_est_stamp_;
   rclcpp::Time     last_loop_time_;
+  std::deque<double> roll_rate_buf_;
+  std::deque<double> pitch_rate_buf_;
 
   bool        waiting_        {true};
   int         current_action_ {actions::IDLE};
@@ -740,7 +760,6 @@ private:
   rclcpp::Subscription<std_msgs::msg::String>::SharedPtr                rel_pay_fb_sub_;
   rclcpp::Subscription<geometry_msgs::msg::Vector3Stamped>::SharedPtr   spa_estimate_sub_;
   rclcpp::Subscription<geometry_msgs::msg::Vector3Stamped>::SharedPtr   spa_prediction_sub_;
-  rclcpp::Subscription<geometry_msgs::msg::Vector3Stamped>::SharedPtr   spa_rate_sub_;
   rclcpp::Subscription<std_msgs::msg::Float64>::SharedPtr               heave_pos_sub_;
   rclcpp::Subscription<std_msgs::msg::Float64>::SharedPtr               heave_vel_sub_;
   rclcpp::Subscription<std_msgs::msg::Float64>::SharedPtr               heave_pred_pos_sub_;
