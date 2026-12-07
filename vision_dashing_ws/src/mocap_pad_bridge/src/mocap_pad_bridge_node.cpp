@@ -121,7 +121,9 @@ private:
         n.bodyframe_angular_position.roll  = padRpy_[0];
         n.bodyframe_angular_position.pitch = padRpy_[1];
         n.bodyframe_angular_position.yaw   = padRpy_[2];
-        n.bodyframe_linear_velocity  = {0.0, 0.0, padVz_};      // heave velocity, up-positive
+        // Body FRD like the boat (and like the angles above): z DOWN, so the heave
+        // velocity goes in negated. heave_estimator reads it with heave_sign = -1.
+        n.bodyframe_linear_velocity  = {0.0, 0.0, -padVz_};
         n.bodyframe_angular_velocity = {padRate_[0], padRate_[1], padRate_[2]};
         n.imu_received = true;
         navPub_->publish(n);

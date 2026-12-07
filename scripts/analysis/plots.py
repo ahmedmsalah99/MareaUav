@@ -58,6 +58,10 @@ def legend_above(fig):
                 seen[ll] = hh
         if ax.get_legend() is not None:
             ax.get_legend().remove()
+    try:
+        fig.tight_layout()     # again, now without the per-axes legends that shaped the layout
+    except Exception:  # noqa: BLE001  (e.g. 3-D axes)
+        pass
     if seen:
         # above everything drawn in the axes area (titles, tick labels), not just the frames
         fig.canvas.draw()
