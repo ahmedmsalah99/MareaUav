@@ -55,7 +55,7 @@ abort:                                             # ABORT: give up if COMP is n
   ABORT_ARRIVED_TOL_M:                   0.3       # Abort: counts as at the abort altitude / above the take-off point within this distance [m].
 
 go:                                                # GO DECISION: commit to landing (COMP -> LAND)
-  GO_XY_ERR_MAX_M:                       0.1       # X and Y errors to the pad centre must each be under this [m].
+  GO_XY_ERR_MAX_M:                       0.03      # X and Y errors to the pad centre must each be under this [m].
   GO_HEIGHT_BASE_M:                      0.3       # Gear-to-pad clearance must be under this in a calm sea [m] (+ gear internally).
   GO_HEIGHT_CAP_M:                       0.5       # Height gate = min(base + heave margin, this) [m]. Keep consistent with COMP_HEIGHT_CAP_M, or GO is never given. Gear clearance (+ gear internally).
   GO_HOLD_S:                             5.0       # All of the above must hold without a break this long [s].
