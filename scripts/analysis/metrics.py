@@ -26,6 +26,12 @@ def state_segments(diag):
     return segs
 
 
+def longest_comp(s):
+    """(start, end) of the longest COMP segment (where the predictions matter), or None."""
+    segs = [(b, e) for n, b, e in state_segments(s.get('diag')) if n == 'COMP']
+    return max(segs, key=lambda be: be[1] - be[0]) if segs else None
+
+
 def first_time(diag, key, value=1.0):
     if not diag or key not in diag:
         return NAN
@@ -316,9 +322,15 @@ def disturbance_and_tracking(s):
         n = max(1, int(round(win / max(np.median(np.diff(t)), 1e-6))))
         return np.convolve(d, np.ones(n) / n, mode='same') if n > 1 else d
 
+    # Prediction metrics over the LONGEST COMP segment only: that is where the landing
+    # uses them (samples taken in the segment; predictions compared at t + horizon).
+    cw = longest_comp(s)
+    out['comp_longest_s'] = float(cw[1] - cw[0]) if cw else NAN
+
     def _err(src_t, src_v, truth, shift):
-        e = np.asarray(src_v) - interp(truth, 'v', np.asarray(src_t) + shift)
-        e = e[np.isfinite(e)]
+        src_t = np.asarray(src_t)
+        e = np.asarray(src_v) - interp(truth, 'v', src_t + shift)
+        e = e[np.isfinite(e) & (src_t >= cw[0]) & (src_t <= cw[1])] if cw else e[:0]
         return (float(np.sqrt(np.mean(e ** 2))), float(np.max(np.abs(e)))) if len(e) else (NAN, NAN)
 
     # Heave VELOCITY (what the landing uses) vs the pad's true vertical velocity [m/s].
