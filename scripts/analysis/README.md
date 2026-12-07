@@ -72,8 +72,8 @@ INIT.
 | `vision_quality.pdf` | number of detected tags, horizontal and vertical drone-pad distance from vision vs truth |
 | `height_sources.pdf` | height above the pad: camera, sonar (valid), truth, camera/sonar handover height |
 | `pad_motion.pdf` | sea state: pad heave, roll, pitch over time with their power spectra (peak frequency) |
-| `heave_prediction.pdf` | heave estimate and prediction vs truth; prediction error against the truth at t + horizon |
-| `spa_prediction.pdf` | pad roll/pitch: SPA estimate and prediction vs truth |
+| `heave_prediction.pdf` | heave **velocity**: estimate and prediction vs the pad's true vertical velocity; prediction plotted and compared at t + horizon |
+| `spa_prediction.pdf` | pad roll, roll rate, pitch, pitch rate: SPA estimate and prediction vs truth (rates = smoothed derivative of the angles), errors on the right |
 | `relative_motion.pdf` | drone-pad relative height and vertical speed over the landing, GO and touchdown marked |
 | `link_quality.pdf` | time between messages (rate, p99, max gap) of PX4 odometry, vision, sonar, mocap |
 | `compare_vs_sea_state.pdf` | (compare_runs) touchdown error, relative v_z, landing time, COMP tracking vs pad heave std |
@@ -84,9 +84,9 @@ A figure whose data is missing is skipped.
 
 Extra metrics: `pad_heave_std_m`, `pad_roll_std_deg`, `pad_pitch_std_deg`, `pad_heave_peak_hz`
 (sea state), `track_xy/z_rms_{all,comp,hold}_m` (setpoint tracking), `tags_mean`,
-`pad_seen_fraction`, `heave_est_rms_m`, `heave_pred_rms_m`, and for SPA (pad roll/pitch)
-`spa_{roll,pitch}_{est,pred}_{rms,max}_deg` (prediction compared with the truth at
-t + `spa_horizon_s`). The LaTeX table also shows the pad heave std per condition.
+`pad_seen_fraction`, heave velocity `heave_vel_{est,pred}_{rms,max}_mps`, and for SPA
+`spa_{roll,pitch}_{est,pred}_{rms,max}_deg` and rates `spa_{roll,pitch}_rate_{est,pred}_{rms,max}_degps`
+(predictions compared with the truth at t + the horizon published at that time). The LaTeX table also shows the pad heave std per condition.
 
 #### Multi-run statistics (`compare_runs.py`)
 * `stats_by_condition.csv`: n, mean, std, median, min, max of **every** numeric metric,

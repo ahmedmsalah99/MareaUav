@@ -288,31 +288,51 @@ def pad_motion(s, out_dir):
     return plots._save(fig, out_dir, 'pad_motion')
 
 
-def heave_prediction(s, out_dir):
-    """Heave estimate and prediction vs pad truth; prediction error against the truth at the
-    predicted time (t + horizon, horizon from spa/prediction_horizon when recorded)."""
-    hp, pr, p = s.get('heave/position'), s.get('heave/prediction_position'), s.get('pad')
-    if hp is None or p is None:
-        return None
-    if pr is not None and len(pr['t']):
-        s = plots.crop(s, (float(pr['t'][0]), float(pr['t'][-1])))
-        hp, pr, p = s['heave/position'], s['heave/prediction_position'], s['pad']
-    t0 = plots._t0(s)
-    truth = {'t': p['t'], 'v': p['z'] - np.nanmean(p['z'])}
+def _rate(t, x, win=0.2):
+    """Time derivative of x, smoothed over ~win s (truth poses are differentiated)."""
+    t, x = np.asarray(t, float), np.asarray(x, float)
+    if len(t) < 3:
+        return np.full_like(x, np.nan)
+    d = np.gradient(x, t)
+    n = max(1, int(round(win / max(np.median(np.diff(t)), 1e-6))))
+    return np.convolve(d, np.ones(n) / n, mode='same') if n > 1 else d
+
+
+def _pred_vs_truth(ax_v, ax_e, s, t0, truth, est, pred, scale, h_label, names):
+    """Truth, estimate and prediction (drawn at the time it predicts) on ax_v; errors on ax_e."""
+    ax_v.plot(truth['t'] - t0, truth['v'] * scale, label=names[0], **TRUTH)
+    if est is not None:
+        ax_v.plot(est['t'] - t0, est['v'] * scale, label=names[1], **EST)
+        ax_e.plot(est['t'] - t0, (est['v'] - interp(truth, 'v', est['t'])) * scale,
+                  color=OKABE[0], lw=0.9, label='_nolegend_')
+    if pred is not None:
+        tp = pred['t'] + horizon_at(s, pred['t'])        # the time each prediction is for
+        ax_v.plot(tp - t0, pred['v'] * scale, label=f'{names[2]}, at the predicted time {h_label}', **SP)
+        ax_e.plot(tp - t0, (pred['v'] - interp(truth, 'v', tp)) * scale,
+                  color=OKABE[1], lw=0.9, ls='--', label='_nolegend_')
+    ax_e.axhline(0, color='0.5', lw=0.6)
+
+
+def _h_label(s):
     hz = s.get('spa/prediction_horizon')
-    horizon = float(np.nanmedian(hz['v'])) if hz is not None and len(hz['t']) else 0.0   # for the label
+    return f'(horizon ~{float(np.nanmedian(hz["v"])):.2f} s)' if hz is not None and len(hz['t']) else ''
+
+
+def heave_prediction(s, out_dir):
+    """Heave VELOCITY (what the landing uses): estimate and prediction vs the pad's true vertical
+    velocity; the prediction is drawn and compared at the time it predicts."""
+    hv, pv, p = s.get('heave/velocity'), s.get('heave/prediction_velocity'), s.get('pad')
+    if hv is None or p is None or len(hv['t']) == 0:
+        return None
+    if pv is not None and len(pv['t']):
+        s = plots.crop(s, (float(pv['t'][0]), float(pv['t'][-1])))
+        hv, pv, p = s['heave/velocity'], s['heave/prediction_velocity'], s['pad']
+    t0 = plots._t0(s)
+    truth = {'t': p['t'], 'v': _rate(p['t'], p['z'])}
     fig, (a1, a2) = plt.subplots(2, 1, figsize=(W, 3.6), sharex=True)
-    a1.plot(truth['t'] - t0, truth['v'], label='Pad truth', **TRUTH)
-    a1.plot(hp['t'] - t0, hp['v'], label='Estimate', **EST)
-    if pr is not None:
-        tp = pr['t'] + horizon_at(s, pr['t'])       # the time each prediction is for
-        a1.plot(tp - t0, pr['v'], label=f'Prediction, at the predicted time (horizon ~{horizon:.2f} s)', **SP)
-        err = pr['v'] - interp(truth, 'v', tp)
-        a2.plot(tp - t0, err * 100, color=OKABE[1], lw=0.9, label='_nolegend_')
-    a2.plot(hp['t'] - t0, (hp['v'] - interp(truth, 'v', hp['t'])) * 100, color=OKABE[0], lw=0.9,
-            label='_nolegend_')
-    a1.set_ylabel('heave [m]'); a1.legend(ncol=3, fontsize=7)
-    a2.set_ylabel('error [cm]'); a2.set_xlabel('time [s]')
+    _pred_vs_truth(a1, a2, s, t0, truth, hv, pv, 1.0, _h_label(s),
+                   ('Pad truth', 'Estimate', 'Prediction'))
+    a1.set_ylabel('heave velocity [m/s]'); a2.set_ylabel('error [m/s]'); a2.set_xlabel('time [s]')
     for ax in (a1, a2):
         plots._shade_states(ax, s, t0)
     fig.tight_layout()
@@ -320,41 +340,33 @@ def heave_prediction(s, out_dir):
 
 
 def spa_prediction(s, out_dir):
-    """Pad roll/pitch: SPA estimate and prediction vs truth (left), and their errors (right);
-    the prediction is compared with the truth at t + horizon."""
+    """Pad roll/pitch AND their rates: SPA estimate and prediction vs truth (left) and the errors
+    (right). Rates are the time derivatives of the angles (truth and SPA alike); the prediction
+    is drawn and compared at the time it predicts."""
     est, pa = s.get('spa/estimate'), s.get('pad_att')
     if est is None:
         return None
     pr = s.get('spa/prediction')
-    h = spa_horizon(s)
     t0 = plots._t0(s)
-    fig, axes = plt.subplots(2, 2 if pa is not None else 1, figsize=(W, 3.6), sharex=True, squeeze=False,
-                             gridspec_kw={'width_ratios': [1.6, 1]} if pa is not None else None)
+    cols = 2 if pa is not None else 1
+    fig, axes = plt.subplots(4, cols, figsize=(W, 6.4), sharex=True, squeeze=False,
+                             gridspec_kw={'width_ratios': [1.6, 1]} if cols == 2 else None)
     for row, (k, tk) in enumerate((('x', 'roll'), ('y', 'pitch'))):
-        ax = axes[row, 0]
-        if pa is not None:
-            ax.plot(pa['t'] - t0, np.degrees(pa[tk]), label='Truth', **TRUTH)
-        ax.plot(est['t'] - t0, np.degrees(est[k]), label='SPA estimate', **EST)
-        if pr is not None:
-            tp = pr['t'] + horizon_at(s, pr['t'])   # the time each prediction is for
-            ax.plot(tp - t0, np.degrees(pr[k]), label=f'SPA prediction, at the predicted time (horizon ~{h:.2f} s)', **SP)
-        ax.set_ylabel(f'pad {tk} [deg]')
-        if pa is not None:
-            ae = axes[row, 1]
-            tr = {'t': pa['t'], 'v': np.degrees(pa[tk])}
-            ae.plot(est['t'] - t0, np.degrees(est[k]) - interp(tr, 'v', est['t']), color=OKABE[0], lw=0.9,
-                    label='_nolegend_')
-            if pr is not None:
-                tp = pr['t'] + horizon_at(s, pr['t'])
-                ae.plot(tp - t0, np.degrees(pr[k]) - interp(tr, 'v', tp), color=OKABE[1],
-                        lw=0.9, ls='--', label='_nolegend_')
-            ae.axhline(0, color='0.5', lw=0.6)
-            ae.set_ylabel(f'{tk} error [deg]')
-    axes[0, 0].legend(ncol=3, fontsize=6.5, loc='lower left', bbox_to_anchor=(0, 1.02))
-    if pa is not None:
-        pass
-        axes[-1, 1].set_xlabel('time [s]')
-    axes[-1, 0].set_xlabel('time [s]')
+        for kind in (0, 1):                       # 0: angle [deg], 1: rate [deg/s]
+            r = row * 2 + kind
+            f = (lambda t, v: np.degrees(v)) if kind == 0 else (lambda t, v: np.degrees(_rate(t, v)))
+            e = {'t': est['t'], 'v': f(est['t'], est[k])}
+            pp = {'t': pr['t'], 'v': f(pr['t'], pr[k])} if pr is not None else None
+            if pa is not None:
+                tr = {'t': pa['t'], 'v': f(pa['t'], pa[tk])}
+                _pred_vs_truth(axes[r, 0], axes[r, 1], s, t0, tr, e, pp, 1.0, _h_label(s),
+                               ('Truth', 'SPA estimate', 'SPA prediction'))
+                axes[r, 1].set_ylabel('error' + (' [deg]' if kind == 0 else ' [deg/s]'))
+            else:
+                axes[r, 0].plot(e['t'] - t0, e['v'], label='SPA estimate', **EST)
+            axes[r, 0].set_ylabel(f'{tk}' + (' [deg]' if kind == 0 else ' rate [deg/s]'))
+    for ax in axes[-1]:
+        ax.set_xlabel('time [s]')
     fig.tight_layout()
     return plots._save(fig, out_dir, 'spa_prediction')
 
