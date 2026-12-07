@@ -43,7 +43,7 @@ python3 scripts/analysis/compare_runs.py ~/marea_bags -o ~/thesis/figures
 |---|---|
 | `trajectory_top.pdf` | top view of drone and pad paths (+ lab polygon in mocap) |
 | `height_states.pdf` | drone/pad height and drone-pad gap, landing states shaded |
-| `vision_error.pdf` | AprilTag drone-to-pad estimate vs ground truth, and its error |
+| `vision_error.pdf` | AprilTag drone-to-pad estimate vs ground truth: horizontal and vertical, with their errors |
 | `sonar_vs_truth.pdf` | sonar height (valid / saturated / invalid) vs ground-truth drone-pad height |
 | `sonar_calibration.pdf` | sonar vs truth (airborne, in range, not saturated) with linear fit, and residual histogram |
 | `touchdown.pdf` | pad-centred top view of where the drone touched down (`--pad-size` draws the pad) |
@@ -56,21 +56,24 @@ python3 scripts/analysis/compare_runs.py ~/marea_bags -o ~/thesis/figures
 Made by the same `analyze_run.py` command (no separate script); all figures, old and new,
 share one research style.
 Colour-blind-safe palette with distinct line styles (readable in black and white),
-landing states shaded, mission events numbered 1..n (start, HOLD, COMP, GO, touchdown)
-on the time plots and on the path.
+landing states shaded, mission events labelled (take-off, HOLD, COMP, GO = the decision in
+COMP, touchdown), one legend above each figure. Figures show the flight only, from take-off
+to 2 s after touchdown (metrics use the whole bag); GO/no-go is drawn in COMP only, relative
+motion in COMP and touchdown, heave/SPA only where a prediction exists, vision quality from
+INIT.
 
 | File | Content |
 |---|---|
 | `trajectory_3d.pdf` | top view + 3-D path: PX4 estimate, setpoint, pad truth, numbered events |
-| `position_tracking.pdf` / `position_tracking_landing.pdf` | x, y, z setpoint vs estimate, whole flight / zoom on the landing |
+| `position_tracking.pdf` | x, y, z setpoint vs estimate |
 | `velocity_tracking.pdf` | v_x, v_y, v_z setpoint vs estimate |
 | `attitude.pdf` | drone roll, pitch, yaw (PX4 estimate) [deg] |
 | `tracking_error.pdf` | horizontal / vertical tracking error over time and RMS per landing state |
 | `vision_quality.pdf` | number of detected tags, horizontal and vertical drone-pad distance from vision vs truth |
 | `height_sources.pdf` | height above the pad: camera, sonar (valid), truth, camera/sonar handover height |
 | `pad_motion.pdf` | sea state: pad heave, roll, pitch over time with their power spectra (peak frequency) |
-| `heave_prediction.pdf` | heave estimate and prediction vs truth; prediction error against the truth at t + horizon |
-| `spa_prediction.pdf` | pad roll/pitch: SPA estimate and prediction vs truth |
+| `heave_prediction.pdf` | heave **velocity** over the **longest COMP phase**: estimate and prediction vs the pad's true vertical velocity; prediction plotted and compared at t + horizon |
+| `spa_prediction.pdf` | over the **longest COMP phase**: pad roll, roll rate, pitch, pitch rate: SPA estimate and prediction vs truth (rates = smoothed derivative of the angles), errors on the right. Dotted: SPA's input (nav filter angles) and its difference from the truth, i.e. the part of the error that is not SPA's. Predictions are kept when the time they predict for is inside COMP, so the start is covered |
 | `relative_motion.pdf` | drone-pad relative height and vertical speed over the landing, GO and touchdown marked |
 | `link_quality.pdf` | time between messages (rate, p99, max gap) of PX4 odometry, vision, sonar, mocap |
 | `compare_vs_sea_state.pdf` | (compare_runs) touchdown error, relative v_z, landing time, COMP tracking vs pad heave std |
@@ -81,9 +84,10 @@ A figure whose data is missing is skipped.
 
 Extra metrics: `pad_heave_std_m`, `pad_roll_std_deg`, `pad_pitch_std_deg`, `pad_heave_peak_hz`
 (sea state), `track_xy/z_rms_{all,comp,hold}_m` (setpoint tracking), `tags_mean`,
-`pad_seen_fraction`, `heave_est_rms_m`, `heave_pred_rms_m`, and for SPA (pad roll/pitch)
-`spa_{roll,pitch}_{est,pred}_{rms,max}_deg` (prediction compared with the truth at
-t + `spa_horizon_s`). The LaTeX table also shows the pad heave std per condition.
+`pad_seen_fraction`, heave velocity `heave_vel_{est,pred}_{rms,max}_mps`, and for SPA
+`spa_{roll,pitch}_{est,pred}_{rms,max}_deg` and rates `spa_{roll,pitch}_rate_{est,pred}_{rms,max}_degps`
+(predictions compared with the truth at t + the horizon published at that time). All heave/SPA
+errors are over the longest COMP phase only (`comp_longest_s`), where the landing uses them. The LaTeX table also shows the pad heave std per condition.
 
 #### Multi-run statistics (`compare_runs.py`)
 * `stats_by_condition.csv`: n, mean, std, median, min, max of **every** numeric metric,
@@ -111,10 +115,17 @@ the last 0.1 s before contact (needs pad truth), COMP gap mean/std/min, vision
 error mean/RMS/max and rate, sonar rate, valid / saturated fraction, max reading,
 and the calibration fit sonar = scale x truth + offset with the residual noise.
 
-Ground truth: mocap rigid bodies in the lab and in mocap sim (converted like
-`mocap_px4_bridge`, so the same frame as PX4 and the lab polygon). Plain sim has
-no pad truth topic: vision error uses `platform_center_gt` instead, and the
-touchdown/COMP/sonar-vs-truth metrics are NaN.
+Ground truth, by run type:
+* **Mocap lab / mocap sim:** the mocap rigid bodies (converted like `mocap_px4_bridge`, so
+  the same frame as PX4 and the lab polygon).
+* **Plain sim:** the exact Gazebo poses of the drone and the pad, published by the
+  `landingplat` plugin on `/splash/mocap/iris/pose` and `/splash/mocap/Landing_Site/pose` in
+  every mode (rebuild `landingplat` once). Truth vs truth (gap, touchdown) needs nothing else;
+  to overlay the truth on PX4's estimate/setpoints it is shifted by the drone's spawn position
+  (PX4's origin): by default the active iris `<pose>` in `Firmware/worlds/iris.world`, or
+  `analyze_run.py <bag> --sim-origin -2 2 0.05`. Older plain-sim bags without these topics:
+  pad from `/splash/Landing_Site/pose`, drone from PX4's estimate (`truth` = `sim (pad only)`).
+`metrics.json` says which was used (`truth`: `mocap`, `sim`, `sim (pad only)` or `px4` = no pad truth).
 
 ## Ultrasonic without flying
 Nothing special to run: launch as usual (it records), don't arm, move the drone

@@ -47,7 +47,68 @@ def _shade_states(ax, s, t0):
             seen.add(name)
 
 
+def legend_above(fig):
+    """One legend for the whole figure, above the plots (never over the data): every
+    labelled line and landing-state shading of all axes, each label once."""
+    seen = {}
+    for ax in fig.axes:
+        h, l = ax.get_legend_handles_labels()
+        for hh, ll in zip(h, l):
+            if ll and not ll.startswith('_') and ll not in seen:
+                seen[ll] = hh
+        if ax.get_legend() is not None:
+            ax.get_legend().remove()
+    try:
+        fig.tight_layout()     # again, now without the per-axes legends that shaped the layout
+    except Exception:  # noqa: BLE001  (e.g. 3-D axes)
+        pass
+    if seen:
+        # above everything drawn in the axes area (titles, tick labels), not just the frames
+        fig.canvas.draw()
+        r = fig.canvas.get_renderer()
+        inv = fig.transFigure.inverted()
+        top = max(inv.transform(ax.get_tightbbox(r).corners())[:, 1].max() for ax in fig.axes)
+        fig.legend(list(seen.values()), list(seen.keys()), loc='lower left',
+                   bbox_to_anchor=(0.02, top + 0.01), ncol=min(5, len(seen)), fontsize=6.5,
+                   frameon=False, columnspacing=1.0, handlelength=1.8)
+
+
+def flight_window(s, post=2.0):
+    """(start, end) of the flight: first offboard setpoint (take-off) to touchdown + post
+    (or the end of the landing log). None if unknown."""
+    sp, diag = s.get('sp'), s.get('diag')
+    starts = [float(sp['t'][0])] if sp is not None and len(sp['t']) else []
+    if not starts and diag is not None and len(diag['t']):
+        starts = [float(diag['t'][0])]
+    if not starts:
+        return None
+    t_touch, _ = detect_touchdown(s)
+    if not np.isnan(t_touch):
+        end = t_touch + post
+    elif diag is not None and len(diag['t']):
+        end = float(diag['t'][-1]) + post
+    else:
+        return None
+    return starts[0], end
+
+
+def crop(s, win):
+    """Copy of the series dict with every time series cut to win = (start, end)."""
+    if win is None:
+        return s
+    out = {}
+    for name, v in s.items():
+        if isinstance(v, dict) and 't' in v and len(np.shape(v['t'])) == 1:
+            t = np.asarray(v['t'])
+            m = (t >= win[0]) & (t <= win[1])
+            out[name] = {k: (np.asarray(a)[m] if np.shape(a) == t.shape else a) for k, a in v.items()}
+        else:
+            out[name] = v
+    return out
+
+
 def _save(fig, out_dir, name):
+    legend_above(fig)
     path = os.path.join(out_dir, name + '.pdf')
     fig.savefig(path)
     plt.close(fig)
@@ -100,23 +161,36 @@ def vision_error(s, out_dir):
     if vis is None or len(vis['t']) == 0:
         return None
     t0 = _t0(s)
+    tz = None
     if p is not None and d is not None:
         tx = interp(p, 'x', vis['t']) - interp(d, 'x', vis['t'])
         ty = interp(p, 'y', vis['t']) - interp(d, 'y', vis['t'])
-        ref = 'mocap'
+        tz = interp(d, 'z', vis['t']) - interp(p, 'z', vis['t'])
+        ref = 'sim truth' if str(s.get('truth', '')).startswith('sim') else 'mocap truth'
     elif s.get('vision_gt') is not None:
         tx, ty = interp(s['vision_gt'], 'x', vis['t']), interp(s['vision_gt'], 'y', vis['t'])
         ref = 'sim ground truth'
     else:
         return None
-    fig, (a1, a2) = plt.subplots(2, 1, figsize=(W, 3.6), sharex=True)
+    rows = 4 if tz is not None else 2
+    fig, axes = plt.subplots(rows, 1, figsize=(W, 1.5 * rows + 0.4), sharex=True)
+    a1, a2 = axes[0], axes[1]
     a1.plot(vis['t'] - t0, vis['x'], '.', ms=2, color=OKABE[0], label='AprilTag x')
     a1.plot(vis['t'] - t0, tx, color=OKABE[0], lw=1, ls='-', label=f'{ref} x')
     a1.plot(vis['t'] - t0, vis['y'], '^', ms=1.5, color=OKABE[1], label='AprilTag y')
     a1.plot(vis['t'] - t0, ty, color=OKABE[1], lw=1, ls='--', label=f'{ref} y')
     a1.set_ylabel('drone to pad [m]'); a1.legend(ncol=2)
     a2.plot(vis['t'] - t0, np.hypot(vis['x'] - tx, vis['y'] - ty), '.', ms=2, color=OKABE[1])
-    a2.set_ylabel('horizontal error [m]'); a2.set_xlabel('time [s]')
+    a2.set_ylabel('horizontal error [m]')
+    if tz is not None:
+        a3, a4 = axes[2], axes[3]
+        a3.plot(vis['t'] - t0, np.abs(vis['z']), '.', ms=2, color=OKABE[2], label='AprilTag height')
+        a3.plot(vis['t'] - t0, tz, color=OKABE[2], lw=1, label=f'{ref} height (centre - pad)')
+        a3.set_ylabel('height [m]')
+        a4.plot(vis['t'] - t0, np.abs(vis['z']) - tz, '.', ms=2, color=OKABE[1])
+        a4.axhline(0, color='0.5', lw=0.6)
+        a4.set_ylabel('vertical error [m]')
+    axes[-1].set_xlabel('time [s]')
     return _save(fig, out_dir, 'vision_error')
 
 
@@ -227,7 +301,12 @@ def heave(s, out_dir):
     if hp is None or len(hp['t']) == 0:
         return None
     t0 = _t0(s)
+    pr0 = s.get('heave/prediction_position')
+    if pr0 is not None and len(pr0['t']):
+        s = crop(s, (float(pr0['t'][0]), float(pr0['t'][-1])))   # only where there is a prediction
+        hp = s['heave/position']
     fig, ax = plt.subplots(figsize=(W, 2.4))
+    _shade_states(ax, s, t0)
     if s.get('pad') is not None:
         pz = s['pad']['z']
         ax.plot(s['pad']['t'] - t0, pz - np.nanmean(pz), label='Pad truth (mean removed)', **TRUTH)
@@ -244,6 +323,13 @@ def go_nogo(s, out_dir):
     if not diag or 'raw_go' not in diag:
         return None
     t0 = _t0(s)
+    comp = [(b, e) for n, b, e in state_segments(diag) if n == 'COMP']
+    if not comp:
+        return None
+    t_touch, _ = detect_touchdown(s)
+    end = t_touch if not np.isnan(t_touch) else comp[-1][1]
+    s = crop(s, (comp[0][0], end))        # the GO decision is only taken in COMP
+    diag = s['diag']
     fig, ax = plt.subplots(figsize=(W, 2.2))
     _shade_states(ax, s, t0)
     t = diag['t'] - t0
@@ -255,4 +341,4 @@ def go_nogo(s, out_dir):
     return _save(fig, out_dir, 'go_nogo')
 
 
-ALL = [height_states, vision_error, sonar_vs_truth, sonar_calibration, sonar_timing_fig, heave, go_nogo]   # + trajectory_top, touchdown (extra args)
+ALL = [height_states, vision_error, sonar_vs_truth, sonar_calibration, sonar_timing_fig, go_nogo]   # + trajectory_top, touchdown (extra args)

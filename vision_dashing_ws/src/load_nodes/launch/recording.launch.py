@@ -57,7 +57,7 @@ _GLOBAL = ['/ulisse/nav_filter/data', '/adnav_node/imu_raw']
 # M2M_MODE -> mode name (default bag prefix) and its extra topics.
 _MODE_NAMES = {'0': 'sim', '1': 'mocap', '2': 'sea', '3': 'sim_mocap'}
 _PER_MODE = {
-    'sim':       [],
+    'sim':       ['mocap/iris/pose', 'mocap/Landing_Site/pose'],   # Gazebo truth (landingplat plugin)
     'sim_mocap': ['mocap/iris/pose', 'mocap/Landing_Site/pose', 'fmu/in/vehicle_visual_odometry'],
     'mocap':     ['drone/pose', 'pad/pose', 'fmu/in/vehicle_visual_odometry'],
     'sea':       ['fmu/out/vehicle_gps_position'],

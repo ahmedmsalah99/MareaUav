@@ -54,9 +54,11 @@ STATS = [
     ('vision_xy_err_rms_m', 'Vision horizontal RMS', 100, 'cm'),
     ('pad_seen_fraction', 'Pad seen (frames)', 100, '\\%'),
     ('sonar_noise_std_m', 'Sonar noise std', 100, 'cm'),
-    ('heave_pred_rms_m', 'Heave prediction RMS', 100, 'cm'),
+    ('heave_vel_pred_rms_mps', 'Heave velocity prediction RMS', 100, 'cm/s'),
     ('spa_roll_pred_rms_deg', 'SPA roll prediction RMS', 1, 'deg'),
     ('spa_pitch_pred_rms_deg', 'SPA pitch prediction RMS', 1, 'deg'),
+    ('spa_roll_rate_pred_rms_degps', 'SPA roll rate prediction RMS', 1, 'deg/s'),
+    ('spa_pitch_rate_pred_rms_degps', 'SPA pitch rate prediction RMS', 1, 'deg/s'),
     ('pad_heave_std_m', 'Pad heave std (sea state)', 100, 'cm'),
     ('pad_roll_std_deg', 'Pad roll std (sea state)', 1, 'deg'),
 ]

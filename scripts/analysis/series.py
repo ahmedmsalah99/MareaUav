@@ -143,7 +143,29 @@ def vector3_series(msgs):
     return {'t': a[:, 0], 'x': a[:, 1], 'y': a[:, 2], 'z': a[:, 3]}
 
 
-def build(bag):
+def gazebo_odom_series(msgs, origin):
+    """Gazebo plugin pose (nav_msgs/Odometry, Gazebo world ENU) -> PX4-local ENU, by
+    subtracting the drone's spawn position (PX4's local origin is where the drone spawned;
+    Gazebo and PX4 local axes are aligned)."""
+    ox, oy, oz = origin
+    a = _arr([(t, m.pose.pose.position.x - ox, m.pose.pose.position.y - oy, m.pose.pose.position.z - oz)
+              for t, m in msgs], 4)
+    return {'t': a[:, 0], 'x': a[:, 1], 'y': a[:, 2], 'z': a[:, 3]}
+
+
+def gazebo_attitude_series(msgs):
+    """Gazebo plugin pose orientation (ENU, body FLU) -> roll, pitch, yaw [rad]."""
+    if not msgs:
+        return None
+    t = np.array([tt for tt, _ in msgs])
+    r, p, y = quat_to_euler([(m.pose.pose.orientation.w, m.pose.pose.orientation.x,
+                              m.pose.pose.orientation.y, m.pose.pose.orientation.z) for _, m in msgs])
+    return {'t': t, 'roll': r, 'pitch': p, 'yaw': y}
+
+
+def build(bag, sim_origin=None):
+    """sim_origin: Gazebo world (x, y, z) of the drone's spawn, used to put the plain-sim pad
+    truth (Landing_Site/pose) in PX4's local frame. None: no plain-sim pad truth."""
     """bag: {topic: [(t, msg)]} -> dict of series (missing topics are left out)."""
     g = lambda name: bag.get(NS + '/' + name, [])
     s = {}
@@ -159,6 +181,23 @@ def build(bag):
         if g(topic):
             s['pad'] = with_velocity(pose_series(g(topic), mocap_pose_to_enu))
             break
+    plain_sim = g('mocap/iris/pose') and not g('fmu/in/vehicle_visual_odometry')
+    if plain_sim:
+        # Plain sim: Gazebo truth (landingplat plugin) for drone and pad, in Gazebo's world.
+        # PX4's local origin is where the drone spawned (axes aligned), so shift both by the
+        # spawn to overlay them on PX4's estimate/setpoints. Truth-vs-truth (gap, touchdown)
+        # doesn't depend on it.
+        s['truth'] = 'sim'
+        if sim_origin is not None:
+            for key in ('drone', 'pad'):
+                if key in s:
+                    for k, o in zip(('x', 'y', 'z'), sim_origin):
+                        s[key][k] = s[key][k] - o
+    if 'pad' not in s and sim_origin is not None and g('Landing_Site/pose'):
+        # Older plain-sim bags (no Gazebo truth topics): pad from the plugin's own pose,
+        # drone from PX4's estimate.
+        s['pad'] = with_velocity(gazebo_odom_series(g('Landing_Site/pose'), sim_origin))
+        s['truth'] = 'sim (pad only)'
     if g('vision_position_estimate'):
         s['drone_est'] = odom_px4_enu_series(g('vision_position_estimate'))
 
@@ -185,11 +224,19 @@ def build(bag):
         if g(topic):
             s['pad_att'] = pose_attitude_series(g(topic))
             break
+    if 'pad_att' not in s and str(s.get('truth', '')).startswith('sim'):
+        s['pad_att'] = gazebo_attitude_series(g('Landing_Site/pose'))
     if g('platform_center/n_tags'):
         s['n_tags'] = scalar_series(g('platform_center/n_tags'))
     for name in ('spa/estimate', 'spa/prediction'):
         if g(name):
             s[name] = vector3_series(g(name))
+    # SPA's own input: the boat's angles from the nav filter (same frame as spa/estimate).
+    nav = bag.get('/ulisse/nav_filter/data', [])
+    if nav:
+        a = _arr([(t, m.bodyframe_angular_position.roll, m.bodyframe_angular_position.pitch)
+                  for t, m in nav], 3)
+        s['spa_input'] = {'t': a[:, 0], 'x': a[:, 1], 'y': a[:, 2]}
     if g('spa/prediction_horizon'):
         s['spa/prediction_horizon'] = scalar_series(g('spa/prediction_horizon'))
     s = {k: v for k, v in s.items() if v is not None}
@@ -203,3 +250,15 @@ def interp(series, key, t):
     if series is None or len(series['t']) == 0:
         return np.full(np.shape(t), np.nan)
     return np.interp(t, series['t'], series[key], left=np.nan, right=np.nan)
+
+
+def horizon_at(s, t):
+    """Prediction horizon [s] in use at times t: the last spa/prediction_horizon published
+    before each t (T = l/v from the guidance, used by SPA and the heave estimator; it changes
+    during a run). 0 where nothing was published yet or the topic wasn't recorded."""
+    t = np.asarray(t, float)
+    hz = s.get('spa/prediction_horizon')
+    if hz is None or len(hz['t']) == 0:
+        return np.zeros_like(t)
+    i = np.searchsorted(hz['t'], t, side='right') - 1
+    return np.where(i >= 0, np.asarray(hz['v'])[np.clip(i, 0, None)], 0.0)

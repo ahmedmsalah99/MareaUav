@@ -129,6 +129,10 @@ python3 ../../scripts/scale_bag_rates.py ulisse_rosbag2_holding_SS2_humble uliss
     --scale-x-vel 0.1 --scale-y-vel 0.1 --bias-heave-vel 0.002 --scale-heave-vel 10 \
     --scale-roll-rate 2 --scale-pitch-rate 2
 ```
+`--scale-roll-rate` / `--scale-pitch-rate` also scale the roll / pitch **angles** by the same
+factor (the sim pad integrates the rates, SPA reads the angles; they must agree). The current
+`_scaled` / `_scaled2` bags were made before that: **re-make them with the commands above**,
+otherwise the pad moves twice as much as SPA sees.
 When you make a new one, add its command here so it can be reproduced.
 
 To see the motion a bag really produces, run a sim with it and look at `pad_motion.pdf`

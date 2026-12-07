@@ -1734,50 +1734,36 @@ void Lander::comp() {
   // exact same value.
   double effectiveHoldDist = std::min(param.compHeightBase + _heaveUpMax, param.compHeightCap);
 
-  // compBackoffBelow/compResumeAbove are configured as offsets FROM compHeightBase
-  // (how much closer than the hold distance triggers back-off / resume).
-  // When _heaveUpMax pushes the effective hold distance out, these two
-  // hysteresis bounds must follow it by the same amount so they keep the
-  // same physical offset from wherever the drone is actually holding —
-  // otherwise a large standoff margin would leave compBackoffBelow/compResumeAbove
-  // sitting at their configured-for-calm-seas values, far too close to the
-  // (now much larger) effective hold distance.
-  double effectiveMinDist    = effectiveHoldDist - (param.compHeightBase - param.compBackoffBelow);
-  double effectiveResumeDist = effectiveHoldDist - (param.compHeightBase - param.compResumeAbove);
+  // Direction-dependent target. The heave margin only protects against a
+  // RISING pad, so:
+  //   pad rising  (predicted speed > compVelMatchAbove): hold base + margin and
+  //               match the pad's speed (Vz feed-forward);
+  //   otherwise   (falling or slow): target the plain base height, position
+  //               only (Vz NaN), so the P loop closes the gap while the pad
+  //               drops away. LAND (height gate relative to the pad) then
+  //               naturally fires in this phase.
+  const double vff = _seaState.heaveValid ? _seaState.heaveVelPredComp : 0.0;
+  _compVelMatching = vff > param.compVelMatchAbove;
+  const double targetDist = _compVelMatching ? effectiveHoldDist : param.compHeightBase;
+
+  // Back-off / resume hysteresis: fixed clearances from the pad (the configured
+  // values), NOT shifted with the margin. Shifting them with the target would
+  // trigger a back-off the moment the pad turns upward while the drone is
+  // close (target jumps to base + margin, gap still ~base) -- exactly when
+  // speed matching must take over instead.
+  const double effectiveMinDist    = param.compBackoffBelow;
+  const double effectiveResumeDist = param.compResumeAbove;
 
   if (gap < effectiveMinDist)    _compTracking = false;   // too close — back off
   if (gap > effectiveResumeDist) _compTracking = true;    // safe again — track
 
   double new_z;
   if (_compTracking) {
-    double vff  = _seaState.heaveValid ? _seaState.heaveVelPredComp : 0.0;
-    double lead = (effectiveHoldDist - gap);
-    new_z = _state.getZ() + param.compHeightPGain*lead;
-
-    // Two modes, so the position and velocity halves of the setpoint stop
-    // fighting each other.
-    //
-    //   MATCHING  heaveVelPredComp > compVelMatchAbove: the pad is climbing fast
-    //             enough that matching its vertical rate is the point, so Vz is
-    //             the pad rate, nothing else added. Signed, not |.|: the pad
-    //             dropping away is not a case that needs matching.
-    //   POSITION  otherwise: command position ONLY.
-    //
-    // NOTE the position-only branch sends NaN, not 0. They are NOT the same
-    // thing — a velocity field of 0 is still a commanded setpoint ("hold zero
-    // vertical velocity") that PX4 tracks and that therefore fights the
-    // position target. NaN is what tells PX4 the axis is not velocity
-    // commanded, which is exactly how velocity[0]/[1] are already sent in
-    // bridge_node's POSITION branch. It propagates untouched: getVz() ->
-    // twist.linear.z -> "velocity[2] = -twist.linear.z", and -NaN is NaN.
-    _compVelMatching = vff > param.compVelMatchAbove;
-    _setPoint.setVz(vff);
-    // if (_compVelMatching) {
-    //   _setPoint.setVz(vff);
-    // } else {
-    //   _setPoint.setVz(NAN);
-    // }
-
+    new_z = _state.getZ() + param.compHeightPGain * (targetDist - gap);
+    // NaN (not 0) = Z not velocity-commanded: PX4 tracks the position only.
+    // Passes through unchanged: Lander::run() resets Vz each tick, the
+    // geofence skips NaN, bridge_node forwards it as NaN.
+    _setPoint.setVz(_compVelMatching ? vff : NAN);
   } else {
     // Backing off: ascend (anchored, bounded) until the gap recovers.
     new_z = std::min(_setPoint.getZ() + param.holdAscendStep, _state.getZ() + param.holdAscendStep);
@@ -1799,7 +1785,7 @@ void Lander::comp() {
     static int compLogTick = 0;
     if ((compLogTick++ % 5) == 0) {
       const double cmdZ = _setPoint.getZ();
-      std::cout << "comp gap " << gap << "/" << effectiveHoldDist
+      std::cout << "comp gap " << gap << "/" << targetDist << " (rising-pad hold " << effectiveHoldDist << ")"
                 << " (base " << param.compHeightBase << " +heaveUpMax " << _heaveUpMax
                 << " capped@" << param.compHeightCap << ")"
                 << " minDist " << effectiveMinDist << " resumeDist " << effectiveResumeDist

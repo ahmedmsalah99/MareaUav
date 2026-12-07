@@ -149,6 +149,16 @@ def scale_message(msg, plan, touched: set) -> None:
         touched.add(label)
     for field, arr in copies.items():
         setattr(msg, field, arr)
+    # Keep the bag consistent: a scaled roll/pitch RATE must come with the same scaled
+    # ANGLE, or whatever integrates the rate (the sim pad) and whatever reads the angle
+    # (SPA) see different motion. Yaw is a heading, not an oscillation: left as is.
+    rpy = getattr(msg, 'bodyframe_angular_position', None)
+    if rpy is not None:
+        for dest, comp in (('scale_roll_rate', 'roll'), ('scale_pitch_rate', 'pitch')):
+            if dest in plan:
+                factor = plan[dest][2]
+                setattr(rpy, comp, getattr(rpy, comp) * factor)
+                touched.add(f'bodyframe_angular_position.{comp} x{factor} (with its rate)')
 
 
 def convert(input_path: Path, output_path: Path, args) -> None:

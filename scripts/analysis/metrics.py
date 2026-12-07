@@ -6,7 +6,7 @@ the run has no data for it (e.g. no pad ground truth outside mocap).
 
 import numpy as np
 
-from series import LAND_STATES, interp
+from series import LAND_STATES, horizon_at, interp
 
 NAN = float('nan')
 
@@ -24,6 +24,12 @@ def state_segments(diag):
             segs.append((name, t[start], end))
             start = i
     return segs
+
+
+def longest_comp(s):
+    """(start, end) of the longest COMP segment (where the predictions matter), or None."""
+    segs = [(b, e) for n, b, e in state_segments(s.get('diag')) if n == 'COMP']
+    return max(segs, key=lambda be: be[1] - be[0]) if segs else None
 
 
 def first_time(diag, key, value=1.0):
@@ -309,33 +315,54 @@ def disturbance_and_tracking(s):
     out['tags_mean'] = float(np.mean(nt['v'])) if nt is not None and len(nt['t']) else NAN
     out['pad_seen_fraction'] = float(np.mean(nt['v'] > 0)) if nt is not None and len(nt['t']) else NAN
 
-    hp, pr = s.get('heave/position'), s.get('heave/prediction_position')
-    out['heave_est_rms_m'] = out['heave_pred_rms_m'] = NAN
-    if pad is not None and hp is not None and len(hp['t']):
-        truth = {'t': pad['t'], 'v': pad['z'] - np.nanmean(pad['z'])}
-        e = hp['v'] - interp(truth, 'v', hp['t'])
-        out['heave_est_rms_m'] = float(np.sqrt(np.nanmean(e ** 2)))
-        if pr is not None and len(pr['t']):
-            hz = s.get('spa/prediction_horizon')
-            h = float(np.nanmedian(hz['v'])) if hz is not None and len(hz['t']) else 0.0
-            e = pr['v'] - interp(truth, 'v', pr['t'] + h)
-            out['heave_pred_rms_m'] = float(np.sqrt(np.nanmean(e ** 2)))
+    def _rate(t, x, win=0.2):
+        if len(t) < 3:
+            return np.full(len(t), np.nan)
+        d = np.gradient(np.asarray(x, float), t)
+        n = max(1, int(round(win / max(np.median(np.diff(t)), 1e-6))))
+        return (np.convolve(d, np.ones(n), mode='same') / np.convolve(np.ones_like(d), np.ones(n), mode='same')) if n > 1 else d
 
-    # SPA (pad roll/pitch): estimate vs truth, prediction vs truth at t + horizon [deg].
+    # Prediction metrics over the LONGEST COMP segment only: that is where the landing
+    # uses them (samples taken in the segment; predictions compared at t + horizon).
+    cw = longest_comp(s)
+    out['comp_longest_s'] = float(cw[1] - cw[0]) if cw else NAN
+
+    def _err(src_t, src_v, truth, shift):
+        src_t = np.asarray(src_t)
+        e = np.asarray(src_v) - interp(truth, 'v', src_t + shift)
+        tt = src_t + shift                      # estimates: sample time; predictions: target time
+        e = e[np.isfinite(e) & (tt >= cw[0]) & (tt <= cw[1])] if cw else e[:0]
+        return (float(np.sqrt(np.mean(e ** 2))), float(np.max(np.abs(e)))) if len(e) else (NAN, NAN)
+
+    # Heave VELOCITY (what the landing uses) vs the pad's true vertical velocity [m/s].
+    hv, pv = s.get('heave/velocity'), s.get('heave/prediction_velocity')
+    for key in ('heave_vel_est_rms_mps', 'heave_vel_est_max_mps', 'heave_vel_pred_rms_mps', 'heave_vel_pred_max_mps'):
+        out[key] = NAN
+    if pad is not None and hv is not None and len(hv['t']):
+        truth = {'t': pad['t'], 'v': _rate(pad['t'], pad['z'])}
+        out['heave_vel_est_rms_mps'], out['heave_vel_est_max_mps'] = _err(hv['t'], hv['v'], truth, 0.0)
+        if pv is not None and len(pv['t']):
+            out['heave_vel_pred_rms_mps'], out['heave_vel_pred_max_mps'] = _err(
+                pv['t'], pv['v'], truth, horizon_at(s, pv['t']))
+
+    # SPA: roll/pitch angle [deg] and rate [deg/s], estimate and prediction (at t + horizon).
     est, pr = s.get('spa/estimate'), s.get('spa/prediction')
     hz = s.get('spa/prediction_horizon')
-    h = float(np.nanmedian(hz['v'])) if hz is not None and len(hz['t']) else 0.0
-    out['spa_horizon_s'] = h if est is not None else NAN
+    out['spa_horizon_s'] = float(np.nanmedian(hz['v'])) if est is not None and hz is not None and len(hz['t']) else NAN
     for ang, k in (('roll', 'x'), ('pitch', 'y')):
-        for kind, src, dt in (('est', est, 0.0), ('pred', pr, h)):
-            key = f'spa_{ang}_{kind}'
-            out[key + '_rms_deg'] = out[key + '_max_deg'] = NAN
-            if src is None or pa is None or not len(src['t']):
-                continue
-            tr = {'t': pa['t'], 'v': np.degrees(pa[ang])}
-            e = np.degrees(src[k]) - interp(tr, 'v', src['t'] + dt)
-            e = e[np.isfinite(e)]
-            if len(e):
-                out[key + '_rms_deg'] = float(np.sqrt(np.mean(e ** 2)))
-                out[key + '_max_deg'] = float(np.max(np.abs(e)))
+        for quantity, unit in (('', 'deg'), ('_rate', 'degps')):
+            for kind, src in (('est', est), ('pred', pr)):
+                key = f'spa_{ang}{quantity}_{kind}'
+                out[f'{key}_rms_{unit}'] = out[f'{key}_max_{unit}'] = NAN
+                if src is None or pa is None or not len(src['t']):
+                    continue
+                f = (lambda t, v: np.degrees(v)) if not quantity else (lambda t, v: np.degrees(_rate(t, v)))
+                truth = {'t': pa['t'], 'v': f(pa['t'], pa[ang])}
+                shift = horizon_at(s, src['t']) if kind == 'pred' else 0.0
+                # A prediction's rate is taken along the time it predicts for (t + horizon),
+                # otherwise a change of horizon shows up as a fake rate.
+                tb = src['t'] + shift
+                keep = tb > np.r_[-np.inf, np.maximum.accumulate(tb)[:-1]]   # strictly forward in target time
+                out[f'{key}_rms_{unit}'], out[f'{key}_max_{unit}'] = _err(
+                    src['t'][keep], f(tb[keep], np.asarray(src[k])[keep]), truth, np.asarray(shift if np.ndim(shift) == 0 else shift[keep]))
     return out

@@ -13,8 +13,10 @@ import matplotlib.pyplot as plt
 from mpl_toolkits.mplot3d import Axes3D  # noqa: F401  (registers the 3-D projection)
 
 import plots
-from metrics import detect_touchdown, first_time, state_segments
-from series import interp
+from metrics import detect_touchdown, first_time, longest_comp, state_segments
+from series import horizon_at, interp
+
+INPUT = dict(color=plots.OKABE[2], lw=0.9, ls=':')   # SPA's input (nav filter angles)
 
 W, OKABE, EST, SP, TRUTH, PAD = plots.W, plots.OKABE, plots.EST, plots.SP, plots.TRUTH, plots.PAD
 
@@ -22,28 +24,37 @@ W, OKABE, EST, SP, TRUTH, PAD = plots.W, plots.OKABE, plots.EST, plots.SP, plots
 # --------------------------------------------------------------------------- helpers
 
 def events(s):
-    """Ordered mission events [(label, t)] used to number the plots."""
+    """Mission events [(label, t)]: take-off, HOLD, COMP, GO (first GO inside COMP: the GO
+    flag can toggle earlier, but only the decision in COMP counts) and touchdown."""
     ev = []
     sp = s.get('sp')
     if sp is not None and len(sp['t']):
-        ev.append(('start', float(sp['t'][0])))
-    for name, b, _ in state_segments(s.get('diag')):
-        if name in ('HOLD', 'COMP') and not any(lbl == name for lbl, _ in ev):
-            ev.append((name, b))
-    t_go = first_time(s.get('diag'), 'landing_go')
-    if not np.isnan(t_go):
-        ev.append(('GO', t_go))
+        ev.append(('take-off', float(sp['t'][0])))
+    segs = state_segments(s.get('diag'))
+    for name in ('HOLD', 'COMP'):
+        starts = [b for n, b, _ in segs if n == name]
+        if starts:
+            ev.append((name, min(starts)))
+    diag = s.get('diag')
+    if diag is not None and 'landing_go' in diag:
+        comp = [(b, e) for n, b, e in segs if n == 'COMP']
+        t, go = diag['t'], diag['landing_go']
+        in_comp = np.zeros_like(t, bool)
+        for b, e in comp:
+            in_comp |= (t >= b) & (t <= e)
+        idx = np.nonzero(in_comp & (go > 0.5))[0]
+        if len(idx):
+            ev.append(('GO', float(t[idx[0]])))
     t_touch, _ = detect_touchdown(s)
     if not np.isnan(t_touch):
         ev.append(('touchdown', t_touch))
-    return ev
+    return sorted(ev, key=lambda e: e[1])
 
 
 def _mark_events(ax, s, t0, y=None):
-    for i, (label, t) in enumerate(events(s), 1):
+    """Dotted lines at the mission events (no text: the phase shading and legend say it)."""
+    for _, t in events(s):
         ax.axvline(t - t0, color='0.35', lw=0.6, ls=':')
-        yy = ax.get_ylim()[1] if y is None else y
-        ax.annotate(str(i), (t - t0, yy), fontsize=7, ha='center', va='bottom', color='0.2')
 
 
 def _landing_window(s, pre=5.0, post=2.0):
@@ -100,14 +111,14 @@ def trajectory_3d(s, out_dir):
             ok = np.isfinite(sp['x'])
             ax.plot(*args({k: sp[k][ok] for k in ('x', 'y', 'z')}), label='Setpoint', **SP)
         ax.plot(*args(od), label='Estimate', **EST)
-        for i, (_, t) in enumerate(events(s), 1):
+        for label, t in events(s):
             p = [float(interp(od, k, t)) for k in (('x', 'y', 'z') if three else ('x', 'y'))]
             if np.all(np.isfinite(p)):
                 ax.scatter(*p, s=12, color='k', zorder=5)
                 if three:
-                    ax.text(p[0], p[1], p[2], f' {i}', fontsize=7)
+                    ax.text(p[0], p[1], p[2], f' {label}', fontsize=6)
                 else:
-                    ax.annotate(f' {i}', (p[0], p[1]), fontsize=7)
+                    ax.annotate(f' {label}', (p[0], p[1]), fontsize=6)
     a2.set_xlabel('x (east) [m]'); a2.set_ylabel('y (north) [m]'); a2.set_aspect('equal', 'datalim')
     a2.legend(loc='best', fontsize=7)
     a3.set_xlabel('x [m]'); a3.set_ylabel('y [m]'); a3.set_zlabel('z [m]')
@@ -142,12 +153,6 @@ def _tracking(s, out_dir, name, keys, labels, unit, win=None, est_key='odom', sp
 
 def position_tracking(s, out_dir):
     return _tracking(s, out_dir, 'position_tracking', ['x', 'y', 'z'], ['x', 'y', 'z'], 'm')
-
-
-def position_tracking_landing(s, out_dir):
-    win = _landing_window(s)
-    return None if win is None else _tracking(s, out_dir, 'position_tracking_landing',
-                                              ['x', 'y', 'z'], ['x', 'y', 'z'], 'm', win)
 
 
 def velocity_tracking(s, out_dir):
@@ -205,6 +210,10 @@ def vision_quality(s, out_dir):
     vis = s.get('vision')
     if vis is None or len(vis['t']) == 0:
         return None
+    segs = state_segments(s.get('diag'))
+    if segs:
+        s = plots.crop(s, (segs[0][1], float('inf')))       # from INIT on
+        vis = s['vision']
     d, p, nt = s.get('drone'), s.get('pad'), s.get('n_tags')
     t0 = plots._t0(s)
     rows = 3 if nt is not None else 2
@@ -281,67 +290,138 @@ def pad_motion(s, out_dir):
     return plots._save(fig, out_dir, 'pad_motion')
 
 
-def heave_prediction(s, out_dir):
-    """Heave estimate and prediction vs pad truth; prediction error against the truth at the
-    predicted time (t + horizon, horizon from spa/prediction_horizon when recorded)."""
-    hp, pr, p = s.get('heave/position'), s.get('heave/prediction_position'), s.get('pad')
-    if hp is None or p is None:
-        return None
-    t0 = plots._t0(s)
-    truth = {'t': p['t'], 'v': p['z'] - np.nanmean(p['z'])}
+def _rate(t, x, win=0.2):
+    """Time derivative of x, smoothed over ~win s (truth poses are differentiated)."""
+    t, x = np.asarray(t, float), np.asarray(x, float)
+    if len(t) < 3:
+        return np.full_like(x, np.nan)
+    d = np.gradient(x, t)
+    n = max(1, int(round(win / max(np.median(np.diff(t)), 1e-6))))
+    return (np.convolve(d, np.ones(n), mode='same') / np.convolve(np.ones_like(d), np.ones(n), mode='same')) if n > 1 else d
+
+
+def _pred_vs_truth(ax_v, ax_e, s, t0, truth, est, pred, scale, h_label, names):
+    """Truth, estimate and prediction (drawn at the time it predicts) on ax_v; errors on ax_e."""
+    ax_v.plot(truth['t'] - t0, truth['v'] * scale, label=names[0], **TRUTH)
+    if est is not None:
+        ax_v.plot(est['t'] - t0, est['v'] * scale, label=names[1], **EST)
+        ax_e.plot(est['t'] - t0, (est['v'] - interp(truth, 'v', est['t'])) * scale,
+                  color=OKABE[0], lw=0.9, label='_nolegend_')
+    if pred is not None:
+        tp = pred['t'] + horizon_at(s, pred['t'])        # the time each prediction is for
+        ax_v.plot(tp - t0, pred['v'] * scale, label=f'{names[2]}, at the predicted time {h_label}', **SP)
+        ax_e.plot(tp - t0, (pred['v'] - interp(truth, 'v', tp)) * scale,
+                  color=OKABE[1], lw=0.9, ls='--', label='_nolegend_')
+    ax_e.axhline(0, color='0.5', lw=0.6)
+
+
+def _comp_focus(s, pred_keys):
+    """Cut the prediction figures to the longest COMP segment. Everything is cut by sample
+    time, except predictions, which are kept when the time they PREDICT FOR is inside COMP
+    (so predictions made just before COMP cover its start). Returns (s, (start, end)) or
+    (None, None) without a COMP segment."""
+    cw = longest_comp(s)
+    if cw is None:
+        return None, None
+    out = plots.crop(s, cw)
+    # Keep the horizon uncut: predictions made before COMP (for times inside it) need the
+    # horizon that was in use when they were made. Label it with the COMP-time values.
+    if s.get('spa/prediction_horizon') is not None:
+        out['spa/prediction_horizon'] = s['spa/prediction_horizon']
+        hc = horizon_at(s, out['spa/prediction_horizon']['t'][
+            (out['spa/prediction_horizon']['t'] >= cw[0]) & (out['spa/prediction_horizon']['t'] <= cw[1])])
+        out['_h_comp'] = float(np.nanmedian(hc)) if len(hc) else np.nan
+    for k in pred_keys:
+        p = s.get(k)
+        if p is None or not len(p['t']):
+            continue
+        tp = p['t'] + horizon_at(s, p['t'])
+        # in COMP, and strictly forward in target time (when the horizon shrinks, later
+        # predictions can be for EARLIER times than ones already made: keep the first)
+        fwd = tp > np.r_[-np.inf, np.maximum.accumulate(tp)[:-1]]
+        m = (tp >= cw[0]) & (tp <= cw[1]) & fwd
+        out[k] = {kk: (np.asarray(v)[m] if np.shape(v) == np.shape(p['t']) else v) for kk, v in p.items()}
+    return out, cw
+
+
+def _h_label(s):
+    if np.isfinite(s.get('_h_comp', np.nan)):
+        return f'(horizon ~{s["_h_comp"]:.2f} s in COMP)'
     hz = s.get('spa/prediction_horizon')
-    horizon = float(np.nanmedian(hz['v'])) if hz is not None and len(hz['t']) else 0.0
+    return f'(horizon ~{float(np.nanmedian(hz["v"])):.2f} s)' if hz is not None and len(hz['t']) else ''
+
+
+def heave_prediction(s, out_dir):
+    """Heave VELOCITY (what the landing uses): estimate and prediction vs the pad's true vertical
+    velocity; the prediction is drawn and compared at the time it predicts."""
+    hv, pv, p = s.get('heave/velocity'), s.get('heave/prediction_velocity'), s.get('pad')
+    if hv is None or p is None or len(hv['t']) == 0:
+        return None
+    s, xl = _comp_focus(s, ('heave/prediction_velocity',))
+    if s is None:
+        return None
+    hv, pv, p = s.get('heave/velocity'), s.get('heave/prediction_velocity'), s.get('pad')
+    if hv is None or p is None or not len(hv['t']):
+        return None
+    t0 = xl[0]
+    truth = {'t': p['t'], 'v': _rate(p['t'], p['z'])}
     fig, (a1, a2) = plt.subplots(2, 1, figsize=(W, 3.6), sharex=True)
-    a1.plot(truth['t'] - t0, truth['v'], label='Pad truth', **TRUTH)
-    a1.plot(hp['t'] - t0, hp['v'], label='Estimate', **EST)
-    if pr is not None:
-        a1.plot(pr['t'] - t0, pr['v'], label=f'Prediction (+{horizon:.2f} s)', **SP)
-        err = pr['v'] - interp(truth, 'v', pr['t'] + horizon)
-        a2.plot(pr['t'] - t0, err * 100, color=OKABE[1], lw=0.9, label='prediction')
-    a2.plot(hp['t'] - t0, (hp['v'] - interp(truth, 'v', hp['t'])) * 100, color=OKABE[0], lw=0.9,
-            label='estimate')
-    a1.set_ylabel('heave [m]'); a1.legend(ncol=3, fontsize=7)
-    a2.set_ylabel('error [cm]'); a2.set_xlabel('time [s]'); a2.legend(fontsize=7)
+    _pred_vs_truth(a1, a2, s, t0, truth, hv, pv, 1.0, _h_label(s),
+                   ('Pad truth', 'Estimate', 'Prediction'))
+    a1.set_ylabel('heave velocity [m/s]'); a2.set_ylabel('error [m/s]')
+    a2.set_xlabel('time since COMP start [s] (longest COMP phase)')
     for ax in (a1, a2):
-        plots._shade_states(ax, s, t0)
+        ax.set_xlim(0, xl[1] - xl[0])
     fig.tight_layout()
     return plots._save(fig, out_dir, 'heave_prediction')
 
 
 def spa_prediction(s, out_dir):
-    """Pad roll/pitch: SPA estimate and prediction vs truth (left), and their errors (right);
-    the prediction is compared with the truth at t + horizon."""
+    """Pad roll/pitch AND their rates: SPA estimate and prediction vs truth (left) and the errors
+    (right). Rates are the time derivatives of the angles (truth and SPA alike); the prediction
+    is drawn and compared at the time it predicts."""
+    s, xl = _comp_focus(s, ('spa/prediction',))
+    if s is None:
+        return None
     est, pa = s.get('spa/estimate'), s.get('pad_att')
-    if est is None:
+    if est is None or not len(est['t']):
         return None
     pr = s.get('spa/prediction')
-    h = spa_horizon(s)
-    t0 = plots._t0(s)
-    fig, axes = plt.subplots(2, 2 if pa is not None else 1, figsize=(W, 3.6), sharex=True, squeeze=False,
-                             gridspec_kw={'width_ratios': [1.6, 1]} if pa is not None else None)
+    t0 = xl[0]
+    cols = 2 if pa is not None else 1
+    fig, axes = plt.subplots(4, cols, figsize=(W, 6.4), sharex=True, squeeze=False,
+                             gridspec_kw={'width_ratios': [1.6, 1]} if cols == 2 else None)
     for row, (k, tk) in enumerate((('x', 'roll'), ('y', 'pitch'))):
-        ax = axes[row, 0]
-        if pa is not None:
-            ax.plot(pa['t'] - t0, np.degrees(pa[tk]), label='Truth', **TRUTH)
-        ax.plot(est['t'] - t0, np.degrees(est[k]), label='SPA estimate', **EST)
-        if pr is not None:
-            ax.plot(pr['t'] - t0, np.degrees(pr[k]), label=f'SPA prediction (+{h:.2f} s)', **SP)
-        ax.set_ylabel(f'pad {tk} [deg]')
-        if pa is not None:
-            ae = axes[row, 1]
-            tr = {'t': pa['t'], 'v': np.degrees(pa[tk])}
-            ae.plot(est['t'] - t0, np.degrees(est[k]) - interp(tr, 'v', est['t']), color=OKABE[0], lw=0.9,
-                    label='estimate')
-            if pr is not None:
-                ae.plot(pr['t'] - t0, np.degrees(pr[k]) - interp(tr, 'v', pr['t'] + h), color=OKABE[1],
-                        lw=0.9, ls='--', label='prediction')
-            ae.axhline(0, color='0.5', lw=0.6)
-            ae.set_ylabel(f'{tk} error [deg]')
-    axes[0, 0].legend(ncol=3, fontsize=6.5, loc='lower left', bbox_to_anchor=(0, 1.02))
-    if pa is not None:
-        axes[0, 1].legend(fontsize=6.5)
-        axes[-1, 1].set_xlabel('time [s]')
-    axes[-1, 0].set_xlabel('time [s]')
+        for kind in (0, 1):                       # 0: angle [deg], 1: rate [deg/s]
+            r = row * 2 + kind
+            f = (lambda t, v: np.degrees(v)) if kind == 0 else (lambda t, v: np.degrees(_rate(t, v)))
+            e = {'t': est['t'], 'v': f(est['t'], est[k])}
+            pp = None
+            if pr is not None and len(pr['t']):
+                # rate along the time each prediction is FOR (see _pred_vs_truth), so a change
+                # of horizon is not mistaken for a rate
+                tb = pr['t'] + horizon_at(s, pr['t'])
+                keep = tb > np.r_[-np.inf, np.maximum.accumulate(tb)[:-1]]   # strictly forward in target time
+                pp = {'t': pr['t'][keep], 'v': f(tb[keep], np.asarray(pr[k])[keep])}
+            if pa is not None:
+                tr = {'t': pa['t'], 'v': f(pa['t'], pa[tk])}
+                _pred_vs_truth(axes[r, 0], axes[r, 1], s, t0, tr, e, pp, 1.0, _h_label(s),
+                               ('Truth', 'SPA estimate', 'SPA prediction'))
+                si = s.get('spa_input')
+                if si is not None and len(si['t']) > 2:
+                    # SPA's input vs the truth: the part of SPA's error that is not SPA's.
+                    iv = f(si['t'], si[k])
+                    axes[r, 0].plot(si['t'] - t0, iv, label='SPA input (nav filter)', **INPUT)
+                    axes[r, 1].plot(si['t'] - t0, iv - interp(tr, 'v', si['t']),
+                                    label='_nolegend_', **INPUT)
+                axes[r, 1].set_ylabel('error' + (' [deg]' if kind == 0 else ' [deg/s]'))
+            else:
+                axes[r, 0].plot(e['t'] - t0, e['v'], label='SPA estimate', **EST)
+            axes[r, 0].set_ylabel(f'{tk}' + (' [deg]' if kind == 0 else ' rate [deg/s]'))
+    for ax in axes.flat:
+        ax.set_xlim(0, xl[1] - xl[0])
+    for ax in axes[-1]:
+        ax.set_xlabel('time since COMP start [s]')
     fig.tight_layout()
     return plots._save(fig, out_dir, 'spa_prediction')
 
@@ -354,9 +434,11 @@ def spa_horizon(s):
 def relative_motion(s, out_dir):
     """Drone-pad relative height and vertical speed over the landing, with GO and touchdown."""
     d, p = s.get('drone'), s.get('pad')
-    win = _landing_window(s)
-    if d is None or p is None or win is None:
+    comp = [b for n, b, _ in state_segments(s.get('diag')) if n == 'COMP']
+    if d is None or p is None or not comp:
         return None
+    t_touch, _ = detect_touchdown(s)
+    win = (min(comp) - 1.0, (t_touch if not np.isnan(t_touch) else d['t'][-1]) + 2.0)
     t0 = plots._t0(s)
     m = (d['t'] >= win[0]) & (d['t'] <= win[1])
     t = d['t'][m]
@@ -397,6 +479,6 @@ def link_quality(s, out_dir):
     return plots._save(fig, out_dir, 'link_quality')
 
 
-ALL = [trajectory_3d, position_tracking, position_tracking_landing, velocity_tracking,
+ALL = [trajectory_3d, position_tracking, velocity_tracking,
        attitude, tracking_error, vision_quality, height_sources, pad_motion,
        heave_prediction, spa_prediction, relative_motion, link_quality]

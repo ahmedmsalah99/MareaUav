@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cmath>
 #include <vector>
 #include <Eigen/Dense>
 #include "heave_estimator/fft_identifier.hpp"
@@ -31,10 +32,17 @@ namespace heave_estimator {
 // definiteness and prevent numerical divergence.
 class HeaveEKF {
 public:
+    // q_pos, q_vel, q_off are RELATIVE: per second, as a fraction of the
+    // measured heave-velocity variance (tracked online), so the same values work
+    // for a 0.01 m/s and a 0.5 m/s sea. r_meas is only the FLOOR of the
+    // measurement noise; the actual R is estimated online from the innovations
+    // (r_tau_s time constant). After max_rejects consecutive gated samples the
+    // covariance is re-inflated and the sample accepted, so the filter can never
+    // coast on its own model for longer than that.
     HeaveEKF(double dt, double q_pos, double q_vel, double q_omega,
              double q_off, double r_meas,
-             double omega_max = 3.0, double nis_gate = 25.0,
-             double vel_limit = 5.0);
+             double omega_max, double nis_gate,
+             double vel_limit, double r_tau_s, int max_rejects);
 
     // (Re-)initialize with identified modes. Reuses existing states when possible.
     // measured_offset is the DC mean of the velocity window the modes were
@@ -52,6 +60,9 @@ public:
     bool update(double heave_vel_meas);
 
     double heavePosision() const { return heave_pos_; }
+    double measNoiseStd() const { return std::sqrt(r_hat_); }   // current adaptive R [m/s]
+    int    recoveries() const { return recoveries_; }            // gate recoveries so far
+    int    rejectedTotal() const { return rejected_total_; }     // gated samples so far
     double heaveVelocity() const { return heave_vel_; }
     bool isInitialized() const { return initialized_; }
 
@@ -81,6 +92,17 @@ private:
     double vel_limit_;   // |heave velocity| beyond this [m/s] => diverged
     bool   healthy_ = true;
 
+    // Scale-free noise: online statistics of the measurement and innovations.
+    double r_alpha_;          // EMA weight per step, dt / r_tau_s
+    int    max_rejects_;      // consecutive gated samples before recovery
+    double r_hat_   = 0.0;    // adaptive measurement-noise variance [(m/s)^2]
+    double sig_var_ = 0.0;    // EMA of the measured velocity's variance [(m/s)^2]
+    double sig_mean_ = 0.0;   // EMA of the measured velocity [m/s]
+    bool   stats_init_ = false;
+    int    consecutive_rejects_ = 0;
+    int    recoveries_ = 0;
+    int    rejected_total_ = 0;
+
     // Sum of the amplitudes of the modes the filter was last initialised with:
     // the largest heave the identification actually supports. The estimate is
     // physically not allowed to exceed it by much, so it doubles as a tight
@@ -103,6 +125,7 @@ private:
     Eigen::Matrix3d modeJacobian(const Eigen::Vector3d& xj) const;
     Eigen::MatrixXd buildQ() const;
     void            checkObservability();
+    void            inflateCovariance();
 
     int modeOffset(int j) const { return j * 3; }
 };

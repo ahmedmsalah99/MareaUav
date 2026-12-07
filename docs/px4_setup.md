@@ -95,6 +95,14 @@ The DDS baud must equal the launch's `agent_baud` (default 2000000). 921600 is t
 our topics (mocap arrived at 1 Hz); 1500000 also saturated; 3000000 broke the link.
 
 ## 4. Parameters
+### Parameter files (QGC: Vehicle Setup > Parameters > Tools > Load from file..., then reboot)
+In `vision_dashing_ws/src/load_nodes/px4/`, loaded in this order:
+1. **Estimator mode:** `mocap_ekf2_qgc.params` (mocap lab, mocap sim) or `gps_ekf2_qgc.params`
+   (GPS: sea, plain sim).
+2. **Real drone only:** `pixracer_hw_qgc.params`: battery, barometer priorities, load
+   (gyro rate, MAVLink), ports, RC mapping, and the real-link `EKF2_EV_DELAY`. Not for SITL.
+   Then set `RC_MAP_AUX1` to your "offboard allowed" switch by hand.
+
 ### Important parameters
 | Parameter | Value | What it does |
 |---|---|---|
@@ -104,6 +112,9 @@ our topics (mocap arrived at 1 Hz); 1500000 also saturated; 3000000 broke the li
 | `MAV_1_CONFIG`, `MAV_2_CONFIG` | Disabled | no extra MAVLink links (RAM) |
 | `GPS_1_CONFIG` | GPS1 | GPS (clock sync, sea) |
 | `IMU_GYRO_RATEMAX` | 400 | caps the gyro rate: less CPU |
+| `BAT1_N_CELLS` | 4 | 4S battery |
+| `BAT1_V_EMPTY` / `BAT1_V_CHARGED` | 3.70 / 4.20 V | cell voltage empty / full |
+| `BAT1_V_DIV` | 18.40913773 | voltage divider of the power module (calibrated) |
 | `CAL_BARO1_PRIO` | 100 | external barometer (LPS33HW) first |
 | `CAL_BARO0_PRIO` | 0 | internal barometer off (check which index is which with `listener sensor_baro`, `device_id`) |
 | `EKF2_EV_CTRL` | 11 | fuse mocap horizontal position + height + heading |
