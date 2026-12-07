@@ -1771,12 +1771,11 @@ void Lander::comp() {
     // bridge_node's POSITION branch. It propagates untouched: getVz() ->
     // twist.linear.z -> "velocity[2] = -twist.linear.z", and -NaN is NaN.
     _compVelMatching = vff > param.compVelMatchAbove;
-    _setPoint.setVz(vff);
-    // if (_compVelMatching) {
-    //   _setPoint.setVz(vff);
-    // } else {
-    //   _setPoint.setVz(NAN);
-    // }
+    if (_compVelMatching) {
+      _setPoint.setVz(vff);
+    } else {
+      _setPoint.setVz(NAN);
+    }
 
   } else {
     // Backing off: ascend (anchored, bounded) until the gap recovers.
