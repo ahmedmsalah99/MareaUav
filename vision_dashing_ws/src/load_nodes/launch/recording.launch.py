@@ -48,7 +48,7 @@ _COMMON = [
     # Sea state
     'heave/position', 'heave/velocity', 'heave/prediction_position', 'heave/prediction_velocity',
     'heave/prediction_position_comp', 'heave/prediction_velocity_comp',
-    'spa/estimate', 'spa/prediction', 'spa/prediction_horizon',
+    'spa/estimate', 'spa/estimate_rate', 'spa/prediction', 'spa/prediction_horizon',
 ]
 
 # Boat topics are global (the real boat publishes them).

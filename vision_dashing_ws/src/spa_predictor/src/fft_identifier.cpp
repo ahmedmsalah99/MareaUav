@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <cmath>
 #include "spa_predictor/fft_identifier.hpp"
 
 #include <algorithm>
@@ -86,6 +88,36 @@ bool FFTIdentifier::identify(std::vector<Mode>& modes)
     }
 
     modes = detectPeaks(amp, phase, df);
+
+    // Refine each peak and give its phase at the LAST sample of the window (the
+    // instant the observer is seeded at), in the cosine convention
+    //   s(t_last) = A cos(phase).
+    //  * frequency: parabolic interpolation of |X| around the peak bin (the bin
+    //    alone is off by up to half a bin = 0.02 Hz at 256 samples / 10 Hz,
+    //    ~14 deg of phase error over a 1.9 s prediction);
+    //  * amplitude: corrected for the Hann window (coherent gain 0.5, and its
+    //    response at the interpolated offset);
+    //  * phase: read at the window centre (accurate for a Hann-windowed tone
+    //    even off-bin), carried to the last sample with the refined frequency.
+    const double c = 0.5 * (N - 1);
+    for (Mode& m : modes) {
+        int k = static_cast<int>(std::lround(m.frequency / df));
+        if (k < 1 || k >= n_pos - 1) continue;
+        double a = std::abs(X[k - 1]), b = std::abs(X[k]), d = std::abs(X[k + 1]);
+        double den = a - 2.0 * b + d;
+        double delta = (std::abs(den) > 1e-12) ? 0.5 * (a - d) / den : 0.0;
+        delta = std::clamp(delta, -0.5, 0.5);
+        double f = (k + delta) * df;
+        double hann = 1.0;
+        if (std::abs(delta) > 1e-6) {
+            double pd = M_PI * delta;
+            hann = std::sin(pd) / pd / (1.0 - delta * delta);
+        }
+        double phase_c = std::arg(X[k]) + 2.0 * M_PI * k * c / N;
+        m.frequency = f;
+        m.amplitude = (2.0 / N) * b / 0.5 / hann;
+        m.phase     = std::remainder(phase_c + 2.0 * M_PI * f * c / sample_rate_, 2.0 * M_PI);
+    }
     return !modes.empty();
 }
 

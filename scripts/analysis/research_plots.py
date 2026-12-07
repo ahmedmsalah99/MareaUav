@@ -330,7 +330,7 @@ def _comp_focus(s, pred_keys):
         out['spa/prediction_horizon'] = s['spa/prediction_horizon']
         hc = horizon_at(s, out['spa/prediction_horizon']['t'][
             (out['spa/prediction_horizon']['t'] >= cw[0]) & (out['spa/prediction_horizon']['t'] <= cw[1])])
-        out['_h_comp'] = float(np.nanmedian(hc)) if len(hc) else np.nan
+        out['_h_comp'] = (float(np.nanmin(hc)), float(np.nanmax(hc))) if len(hc) else None
     for k in pred_keys:
         p = s.get(k)
         if p is None or not len(p['t']):
@@ -345,8 +345,9 @@ def _comp_focus(s, pred_keys):
 
 
 def _h_label(s):
-    if np.isfinite(s.get('_h_comp', np.nan)):
-        return f'(horizon ~{s["_h_comp"]:.2f} s in COMP)'
+    if s.get('_h_comp'):
+        lo, hi = s['_h_comp']
+        return f'(horizon {lo:.2f}-{hi:.2f} s)'
     hz = s.get('spa/prediction_horizon')
     return f'(horizon ~{float(np.nanmedian(hz["v"])):.2f} s)' if hz is not None and len(hz['t']) else ''
 
@@ -378,6 +379,7 @@ def _comp_quantities(s):
                           pred=pred_at_target(sc.get('heave/prediction_velocity'), 'v', lambda t, v: v),
                           input=None)
     est, pa, pr, si = sc.get('spa/estimate'), sc.get('pad_att'), sc.get('spa/prediction'), sc.get('spa_input')
+    sr = sc.get('spa/estimate_rate')
     if est is not None and len(est['t']) and pa is not None and len(pa['t']) > 2:
         for k, tk in (('x', 'roll'), ('y', 'pitch')):
             for rate in (False, True):
@@ -385,7 +387,11 @@ def _comp_quantities(s):
                 Q[tk + ('_rate' if rate else '')] = dict(
                     label=tk + (' rate' if rate else ''), unit='deg/s' if rate else 'deg',
                     truth={'t': pa['t'], 'v': f(pa['t'], pa[tk])},
-                    est={'t': est['t'], 'v': f(est['t'], est[k])},
+                    # rate: SPA's own model rate when recorded (what the guidance uses),
+                    # else the derivative of the estimate (older bags)
+                    est=({'t': sr['t'], 'v': np.degrees(np.asarray(sr[k]))}
+                         if rate and sr is not None and len(sr['t'])
+                         else {'t': est['t'], 'v': f(est['t'], est[k])}),
                     pred=pred_at_target(pr, k, f),
                     input={'t': si['t'], 'v': f(si['t'], si[k])} if si is not None and len(si['t']) > 2 else None)
     return (t0, xl[1], _h_label(sc), Q) if Q else None
@@ -399,7 +405,7 @@ def _err(q, src):
     return {'t': d['t'], 'v': e}
 
 
-_SRC = (('est', 'Estimate', EST), ('pred', 'Prediction, at the predicted time', SP), ('input', 'Input (nav filter)', INPUT))
+_SRC = (('est', 'Estimate', EST), ('pred', 'Prediction, shifted forward by its horizon to the time it predicts', SP), ('input', 'Input (nav filter)', INPUT))
 
 
 def _values_fig(cq, names, out_dir, fname, truth_name='Truth'):

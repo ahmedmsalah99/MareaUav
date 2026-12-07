@@ -76,7 +76,7 @@ INIT.
 | `heave_prediction_error.pdf` | their errors vs the truth over time (left) and RMS over the COMP phase (right) |
 | `spa_angles.pdf` | pad roll and pitch over the longest COMP phase: truth, SPA estimate, SPA prediction, SPA's input (nav filter) |
 | `spa_angles_error.pdf` | errors vs the truth over time and RMS over COMP; the input's error is the part that is not SPA's |
-| `spa_rates.pdf` / `spa_rates_error.pdf` | the same for roll and pitch RATES (smoothed time derivatives of the angles) |
+| `spa_rates.pdf` / `spa_rates_error.pdf` | the same for roll and pitch RATES: SPA estimate = its model rate (`spa/estimate_rate`, what the guidance uses; older bags: derivative of `spa/estimate`), truth/input/prediction = smoothed time derivatives |
 | `relative_motion.pdf` | drone-pad relative height and vertical speed over the landing, GO and touchdown marked |
 | `link_quality.pdf` | time between messages (rate, p99, max gap) of PX4 odometry, vision, sonar, mocap |
 | `compare_vs_sea_state.pdf` | (compare_runs) touchdown error, relative v_z, landing time, COMP tracking vs pad heave std |
