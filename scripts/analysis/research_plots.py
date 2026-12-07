@@ -346,7 +346,7 @@ def _comp_focus(s, pred_keys):
 
 def _h_label(s):
     if np.isfinite(s.get('_h_comp', np.nan)):
-        return f'(horizon ~{s["_h_comp"]:.2f} s in COMP)'
+        return f'(~{s["_h_comp"]:.2f} s in COMP)'
     hz = s.get('spa/prediction_horizon')
     return f'(horizon ~{float(np.nanmedian(hz["v"])):.2f} s)' if hz is not None and len(hz['t']) else ''
 
@@ -399,7 +399,7 @@ def _err(q, src):
     return {'t': d['t'], 'v': e}
 
 
-_SRC = (('est', 'Estimate', EST), ('pred', 'Prediction, at the predicted time', SP), ('input', 'Input (nav filter)', INPUT))
+_SRC = (('est', 'Estimate', EST), ('pred', 'Prediction, shifted forward by its horizon to the time it predicts', SP), ('input', 'Input (nav filter)', INPUT))
 
 
 def _values_fig(cq, names, out_dir, fname, truth_name='Truth'):
