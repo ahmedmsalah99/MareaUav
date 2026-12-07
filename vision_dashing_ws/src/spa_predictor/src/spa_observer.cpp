@@ -4,6 +4,10 @@
 
 namespace spa_predictor {
 
+// Modes closer than this keep their running state on re-identification (about
+// half an FFT bin at 256 samples / 10 Hz): fewer restarts, smaller jumps.
+static constexpr double kReuseTolHz = 0.02;
+
 SPAObserver::SPAObserver(double dt, double q_scale, double r_meas)
     : dt_(dt), q_scale_(q_scale), r_meas_(r_meas)
 {
@@ -102,20 +106,22 @@ void SPAObserver::initialize(const std::vector<Mode>& modes, double t0)
     Eigen::MatrixXd  Q_new   = buildQ(modes);
     Eigen::VectorXd  L_new   = solveDARE(Psi_new, Q_new, C_new);
 
-    // Build initial state from FFT-identified parameters.
-    // x_{i,1}(t0) = Aᵢ sin(2πfᵢ t0 + φᵢ)
-    // x_{i,2}(t0) = Aᵢ 2πfᵢ cos(2πfᵢ t0 + φᵢ)
+    // Build initial state from FFT-identified parameters. The identifier gives
+    // each mode's phase AT THE LAST SAMPLE (= now), cosine convention:
+    //   x_{i,1} = Aᵢ cos(φᵢ),  x_{i,2} = -Aᵢ 2πfᵢ sin(φᵢ).
+    // (This used Aᵢ sin(2πfᵢ t0 + φᵢ) with t0 the absolute ROS time and φᵢ
+    // referred to the window start: an effectively random starting phase.)
     Eigen::VectorXd x_new = Eigen::VectorXd::Zero(new_dim);
 
     for (int i = 0; i < new_n; ++i) {
         double omega = 2.0 * M_PI * modes[i].frequency;
-        double arg   = omega * t0 + modes[i].phase;
+        double arg   = modes[i].phase;
 
         // Try to reuse existing state for a matching frequency
         bool reused = false;
         if (initialized_) {
             for (int j = 0; j < n_modes_; ++j) {
-                if (std::abs(freqs_[j] - modes[i].frequency) < 0.01) {
+                if (std::abs(freqs_[j] - modes[i].frequency) < kReuseTolHz) {
                     x_new.segment<2>(2 * i) = x_hat_.segment<2>(2 * j);
                     reused = true;
                     break;
@@ -124,13 +130,14 @@ void SPAObserver::initialize(const std::vector<Mode>& modes, double t0)
         }
 
         if (!reused) {
-            x_new(2 * i)     = modes[i].amplitude * std::sin(arg);
-            x_new(2 * i + 1) = modes[i].amplitude * omega * std::cos(arg);
+            x_new(2 * i)     =  modes[i].amplitude * std::cos(arg);
+            x_new(2 * i + 1) = -modes[i].amplitude * omega * std::sin(arg);
         }
     }
 
     // Preserve offset state if already running
     x_new(new_dim - 1) = initialized_ ? x_hat_(state_dim_ - 1) : 0.0;
+
 
     Psi_   = Psi_new;
     C_     = C_new;
