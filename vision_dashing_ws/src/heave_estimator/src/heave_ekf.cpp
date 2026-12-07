@@ -8,11 +8,14 @@ namespace heave_estimator {
 HeaveEKF::HeaveEKF(double dt, double q_pos, double q_vel, double q_omega,
                    double q_off, double r_meas,
                    double omega_max, double nis_gate,
-                   double vel_limit)
+                   double vel_limit, double r_tau_s, int max_rejects)
     : dt_(dt), q_pos_(q_pos), q_vel_(q_vel), q_omega_(q_omega),
       q_off_(q_off), r_meas_(r_meas),
       omega_max_(omega_max), nis_gate_(nis_gate),
-      vel_limit_(vel_limit)
+      vel_limit_(vel_limit),
+      r_alpha_(std::min(1.0, dt / std::max(r_tau_s, dt))),
+      max_rejects_(std::max(1, max_rejects)),
+      r_hat_(r_meas)
 {
 }
 
@@ -73,16 +76,20 @@ Eigen::Matrix3d HeaveEKF::modeJacobian(const Eigen::Vector3d& xj) const
 
 Eigen::MatrixXd HeaveEKF::buildQ() const
 {
+    // Relative process noise: q_* are fractions of the measured velocity
+    // variance per second, so how fast the amplitude may change scales with the
+    // sea itself (absolute values tuned for one sea froze the filter in another).
+    // The position noise is the velocity one divided by omega^2 (z ~ zdot/omega).
     Eigen::MatrixXd Q = Eigen::MatrixXd::Zero(state_dim_, state_dim_);
+    double v2 = std::max(sig_var_, r_meas_);
     for (int j = 0; j < nm_; ++j) {
-        int    idx        = modeOffset(j);
-        double omega      = x_(idx + 2);
-        double freq_scale = std::max(1.0, omega / (2.0 * M_PI));
-        Q(idx,     idx)     = q_pos_ * freq_scale;
-        Q(idx + 1, idx + 1) = q_vel_ * freq_scale;
-        Q(idx + 2, idx + 2) = q_omega_;
+        int    idx   = modeOffset(j);
+        double omega = std::max(x_(idx + 2), 0.1);
+        Q(idx,     idx)     = q_pos_ * v2 / (omega * omega) * dt_;
+        Q(idx + 1, idx + 1) = q_vel_ * v2 * dt_;
+        Q(idx + 2, idx + 2) = q_omega_ * dt_;
     }
-    Q(state_dim_ - 1, state_dim_ - 1) = q_off_;
+    Q(state_dim_ - 1, state_dim_ - 1) = q_off_ * v2 * dt_;
     return Q;
 }
 
@@ -115,7 +122,7 @@ void HeaveEKF::initialize(const std::vector<HeaveMode>& modes, double measured_o
         }
 
         if (!reused) {
-            // z_j(t) = A cos(ωt + φ); t=0 is the start of the FFT window
+            // z_j(t) = A cos(ωt + φ); φ is the phase at the window's LAST sample (= now)
             double phi = m.phase;
             x_new(idx)     = m.amplitude * std::cos(phi);
             x_new(idx + 1) = -m.amplitude * m.frequency * std::sin(phi);
@@ -195,22 +202,51 @@ bool HeaveEKF::update(double heave_vel_meas)
         H(idx + 1)  = 1.0;
     }
 
+    // Running mean/variance of the measured velocity: the scale for Q.
+    if (!stats_init_) {
+        sig_mean_ = heave_vel_meas; sig_var_ = 0.0; stats_init_ = true;
+    } else {
+        double d = heave_vel_meas - sig_mean_;
+        sig_mean_ += r_alpha_ * d;
+        sig_var_   = (1.0 - r_alpha_) * (sig_var_ + r_alpha_ * d * d);
+    }
+
     double innov = heave_vel_meas - y_pred;
-    double S     = (H * P_pred * H.transpose())(0, 0) + r_meas_;
+    double HPH   = (H * P_pred * H.transpose())(0, 0);
+    double S     = HPH + r_hat_;
 
     // Innovation (NIS) gate: reject an implausible measurement so a single bad
-    // IMU sample cannot kick the filter into divergence. Predict-only this step.
+    // sample cannot kick the filter into divergence. Predict-only this step.
+    // But a run of rejections means the MODEL is wrong, not the data: then
+    // re-inflate P and take the sample, so the filter re-locks instead of
+    // coasting forever on a stale oscillator (the gate used to lock it out).
     double nis = (S > 0.0) ? (innov * innov / S) : 0.0;
-    if (nis > nis_gate_) {
+    bool reject = nis > nis_gate_;
+    if (reject && ++consecutive_rejects_ >= max_rejects_) {
+        inflateCovariance();
+        P_pred = F * P_ * F.transpose() + buildQ();
+        HPH = (H * P_pred * H.transpose())(0, 0);
+        S = HPH + r_hat_;
+        reject = false;
+        ++recoveries_;
+    }
+    if (reject) {
+        ++rejected_total_;
         x_ = x_pred;
         P_ = P_pred;
     } else {
+        consecutive_rejects_ = 0;
+        // Adaptive R (Sage-Husa style): E[innov^2] = H P H' + R, so R is the
+        // innovation power the state uncertainty does not explain. Floor r_meas.
+        r_hat_ = std::max(r_meas_,
+                          (1.0 - r_alpha_) * r_hat_ + r_alpha_ * (innov * innov - HPH));
+        S = HPH + r_hat_;
         Eigen::VectorXd K = P_pred * H.transpose() / S;
         x_ = x_pred + K * innov;
 
         // Joseph form update to keep P symmetric positive-definite
         Eigen::MatrixXd I_KH = Eigen::MatrixXd::Identity(state_dim_, state_dim_) - K * H;
-        P_ = I_KH * P_pred * I_KH.transpose() + r_meas_ * K * K.transpose();
+        P_ = I_KH * P_pred * I_KH.transpose() + r_hat_ * K * K.transpose();
     }
 
     checkObservability();
@@ -268,6 +304,26 @@ void HeaveEKF::predict(double T, double& pos_pred, double& vel_pred) const
             vel_pred += -z * w * s + zd * c;
         }
     }
+}
+
+// ---- Gate recovery ---------------------------------------------------------
+
+// Reset the uncertainty of every mode to the size of the signal itself, as at a
+// fresh initialization, keeping the current state as the starting guess.
+void HeaveEKF::inflateCovariance()
+{
+    double v2 = std::max(sig_var_, r_meas_);
+    for (int j = 0; j < nm_; ++j) {
+        int    idx = modeOffset(j);
+        double w   = std::max(x_(idx + 2), 0.1);
+        P_.block<3, 3>(idx, idx).setZero();
+        P_.row(idx).setZero(); P_.row(idx + 1).setZero(); P_.row(idx + 2).setZero();
+        P_.col(idx).setZero(); P_.col(idx + 1).setZero(); P_.col(idx + 2).setZero();
+        P_(idx, idx)         = 2.0 * v2 / (w * w);
+        P_(idx + 1, idx + 1) = 2.0 * v2;
+        P_(idx + 2, idx + 2) = 0.01;
+    }
+    consecutive_rejects_ = 0;
 }
 
 // ---- Observability guard ---------------------------------------------------

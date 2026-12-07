@@ -124,7 +124,7 @@ def generate_launch_description():
         package='heave_estimator',
         executable='heave_estimator_node',
         output='screen',
-        parameters=[{'sample_rate': 10.0, 'fft_window_size': 256}],
+        parameters=[{'sample_rate': 10.0, 'fft_window_size': 128}],
     )
 
     # Every node runs in the 'splash' namespace (avoids clashes with other drones in the lab);

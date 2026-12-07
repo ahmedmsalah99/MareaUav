@@ -24,7 +24,10 @@ public:
         // differed from this value and every identified frequency was scaled
         // by that ratio.
         double timer_rate     = declare_parameter("sample_rate",                30.0);
-        int    fft_window     = declare_parameter("fft_window_size",           1024);
+        // 256 samples = 8.5 s at 30 Hz: the first estimate after ~9 s instead of
+        // 34 s. The coarser bins (0.12 Hz) are refined by peak interpolation and
+        // then by the EKF's own omega state.
+        int    fft_window     = declare_parameter("fft_window_size",           256);
         // Minimum peak height, as a fraction of the strongest peak, for a mode
         // to be accepted. At 0.05 the identifier also picks up a spurious
         // SUBHARMONIC at exactly half the true frequency: the Hann-windowed main
@@ -37,31 +40,24 @@ public:
         double peak_threshold = declare_parameter("peak_threshold",            0.15);
         double min_omega      = declare_parameter("min_omega_rad_s",           0.5);
         double reident_period = declare_parameter("reidentification_period_s", 40.0);
-        // Filter tuning, in VELOCITY units now that the measurement is m/s
-        // rather than m/s^2.
-        //
-        // r_meas is the variance of the nav filter's vertical-velocity noise.
-        // Observed jitter on /ulisse/nav_filter/data is of order 1e-3 m/s
-        // against a heave amplitude of order 1e-2 m/s, so 1e-6 (std 1e-3 m/s).
-        // To retune from data: log bodyframe_linear_velocity[2] with the
-        // platform still and take its variance.
-        //
-        // The mode dynamics are an EXACT model of a stationary sinusoid, so the
-        // process noise only has to cover how fast the sea state itself drifts
-        // (tens of seconds), not the oscillation. Rule of thumb: keep
-        // sqrt(q_vel * rate) well under the heave velocity amplitude -- here
-        // sqrt(1e-8 * 10) = 3e-4 m/s per second, so about 1e-2 m/s of drift
-        // allowed over a 40 s re-identification period.
-        double q_pos          = declare_parameter("q_pos",                     1e-10);
-        double q_vel          = declare_parameter("q_vel",                     1e-8);
-        double q_omega        = declare_parameter("q_omega",                   1e-9);
-        // The offset state absorbs any bias in the measured velocity, or a
-        // genuine slow rise/fall of the platform. The oscillator states are
-        // zero-mean by construction, so a constant has nowhere else to go; if
-        // this is too small the offset freezes and the constant is forced into
-        // the oscillators, which cannot represent it, and the amplitude grows.
-        // Slow enough not to absorb the heave itself.
-        double q_off          = declare_parameter("q_off",                     1e-9);
+        // Filter tuning, SCALE-FREE. The old absolute values (r_meas 1e-6,
+        // q_vel 1e-8) were tuned for a ~0.01 m/s heave; with a 0.4 m/s sea the
+        // innovation gate then rejected every sample and the filter coasted on
+        // its own oscillator. Now:
+        //  * q_pos, q_vel, q_off: per second, as a FRACTION of the measured heave
+        //    velocity variance (tracked online). q_vel 0.02: the amplitude may
+        //    wander by ~sqrt(0.02*10) = 45 % of the signal over 10 s.
+        //  * q_omega: absolute [(rad/s)^2 per s]: 1e-4 -> ~0.03 rad/s in 10 s.
+        //  * r_meas: only the FLOOR of the measurement-noise variance; the actual
+        //    R is estimated from the innovations with time constant r_tau_s.
+        //  * gate_recovery_s: after this long of consecutive gated samples, the
+        //    covariance is re-inflated and the filter re-locks onto the data.
+        double q_pos          = declare_parameter("q_pos",                     0.02);
+        double q_vel          = declare_parameter("q_vel",                     0.02);
+        double q_omega        = declare_parameter("q_omega",                   1e-4);
+        double q_off          = declare_parameter("q_off",                     1e-3);
+        double r_tau_s        = declare_parameter("r_tau_s",                   2.0);
+        double gate_recovery_s = declare_parameter("gate_recovery_s",          0.5);
         double r_meas         = declare_parameter("r_meas",                    1e-6);
         // Divergence safeguards (see HeaveEKF): physical frequency cap, innovation
         // gate, and output sanity limits.
@@ -100,7 +96,8 @@ public:
 
         identifier_ = std::make_unique<FFTIdentifier>(fft_window, timer_rate, peak_threshold, min_omega);
         ekf_        = std::make_unique<HeaveEKF>(dt_, q_pos, q_vel, q_omega, q_off, r_meas,
-                                                 omega_max, nis_gate, vel_limit);
+                                                 omega_max, nis_gate, vel_limit, r_tau_s,
+                                                 static_cast<int>(std::lround(gate_recovery_s * timer_rate)));
 
         // Subscription: hold the latest vertical velocity — no processing here.
         // Same source and pattern spa_predictor uses for attitude: the nav
