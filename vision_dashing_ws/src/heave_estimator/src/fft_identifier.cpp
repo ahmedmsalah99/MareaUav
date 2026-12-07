@@ -1,6 +1,7 @@
 #include "heave_estimator/fft_identifier.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <numeric>
 #include <stdexcept>
 
@@ -107,6 +108,41 @@ bool FFTIdentifier::identify(std::vector<HeaveMode>& modes)
     }
 
     modes = detectPeaks(amp_pos, phase_pos, df_rad);
+
+    // Refine each peak and express its phase at the LAST sample of the window,
+    // which is the instant the EKF is seeded at. The raw bin phase refers to the
+    // window START and the bin frequency is off by up to half a bin, so seeding
+    // with it put the oscillator up to a quarter period out of phase (with a
+    // short window the bins are coarse, so this matters).
+    //  * frequency: parabolic interpolation of |X| around the peak bin;
+    //  * amplitude: corrected for the Hann response at that offset;
+    //  * phase: taken at the window CENTRE (where a Hann-windowed tone's DFT phase
+    //    is accurate even off-bin) and propagated with the refined frequency to
+    //    the last sample.
+    const double c = 0.5 * (N - 1);                 // centre sample index
+    for (HeaveMode& m : modes) {
+        int k = static_cast<int>(std::lround(m.frequency / df_rad));
+        if (k < 1 || k >= n_pos - 1) continue;
+        double a = std::abs(X[k - 1]), b = std::abs(X[k]), d = std::abs(X[k + 1]);
+        double den = a - 2.0 * b + d;
+        double delta = (std::abs(den) > 1e-12) ? 0.5 * (a - d) / den : 0.0;
+        delta = std::clamp(delta, -0.5, 0.5);
+        double omega = (k + delta) * df_rad;
+
+        // Hann main-lobe response at an offset of delta bins (1 at delta = 0).
+        double hann = 1.0;
+        if (std::abs(delta) > 1e-6) {
+            double pd = M_PI * delta;
+            hann = std::sin(pd) / pd / (1.0 - delta * delta);
+        }
+        double amp_vel = (2.0 / N) * b / kHannCoherentGain / hann;
+
+        double phase_c   = std::arg(X[k]) + 2.0 * M_PI * k * c / N;   // velocity phase at centre
+        double phase_end = phase_c + omega * c / sample_rate_;          // ... at the last sample
+        m.frequency = omega;
+        m.amplitude = amp_vel / omega;
+        m.phase     = std::remainder(phase_end - M_PI_2, 2.0 * M_PI); // position phase
+    }
     return !modes.empty();
 }
 

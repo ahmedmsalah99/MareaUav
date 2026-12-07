@@ -147,7 +147,7 @@ def generate_launch_description():
                     parameters=[{'sample_rate': 10.0, 'fft_window_size': 256, 'peak_threshold': 0.2}])
 
     heave_node = Node(package='heave_estimator', executable='heave_estimator_node', output='screen',
-                      parameters=[{'sample_rate': 10.0, 'fft_window_size': 256}])
+                      parameters=[{'sample_rate': 10.0, 'fft_window_size': 128}])
 
     # Drone pose -> PX4 external vision (lab package, config/params.yaml).
     mocap_px4_bridge_node = Node(package='mocap_px4_bridge', executable='mocap_px4_bridge',
