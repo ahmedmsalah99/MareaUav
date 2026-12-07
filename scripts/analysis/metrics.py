@@ -320,7 +320,7 @@ def disturbance_and_tracking(s):
             return np.full(len(t), np.nan)
         d = np.gradient(np.asarray(x, float), t)
         n = max(1, int(round(win / max(np.median(np.diff(t)), 1e-6))))
-        return np.convolve(d, np.ones(n) / n, mode='same') if n > 1 else d
+        return (np.convolve(d, np.ones(n), mode='same') / np.convolve(np.ones_like(d), np.ones(n), mode='same')) if n > 1 else d
 
     # Prediction metrics over the LONGEST COMP segment only: that is where the landing
     # uses them (samples taken in the segment; predictions compared at t + horizon).
@@ -330,7 +330,8 @@ def disturbance_and_tracking(s):
     def _err(src_t, src_v, truth, shift):
         src_t = np.asarray(src_t)
         e = np.asarray(src_v) - interp(truth, 'v', src_t + shift)
-        e = e[np.isfinite(e) & (src_t >= cw[0]) & (src_t <= cw[1])] if cw else e[:0]
+        tt = src_t + shift                      # estimates: sample time; predictions: target time
+        e = e[np.isfinite(e) & (tt >= cw[0]) & (tt <= cw[1])] if cw else e[:0]
         return (float(np.sqrt(np.mean(e ** 2))), float(np.max(np.abs(e)))) if len(e) else (NAN, NAN)
 
     # Heave VELOCITY (what the landing uses) vs the pad's true vertical velocity [m/s].
@@ -358,5 +359,10 @@ def disturbance_and_tracking(s):
                 f = (lambda t, v: np.degrees(v)) if not quantity else (lambda t, v: np.degrees(_rate(t, v)))
                 truth = {'t': pa['t'], 'v': f(pa['t'], pa[ang])}
                 shift = horizon_at(s, src['t']) if kind == 'pred' else 0.0
-                out[f'{key}_rms_{unit}'], out[f'{key}_max_{unit}'] = _err(src['t'], f(src['t'], src[k]), truth, shift)
+                # A prediction's rate is taken along the time it predicts for (t + horizon),
+                # otherwise a change of horizon shows up as a fake rate.
+                tb = src['t'] + shift
+                keep = tb > np.r_[-np.inf, np.maximum.accumulate(tb)[:-1]]   # strictly forward in target time
+                out[f'{key}_rms_{unit}'], out[f'{key}_max_{unit}'] = _err(
+                    src['t'][keep], f(tb[keep], np.asarray(src[k])[keep]), truth, np.asarray(shift if np.ndim(shift) == 0 else shift[keep]))
     return out
