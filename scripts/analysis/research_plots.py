@@ -321,7 +321,9 @@ def _comp_focus(s, keys):
     if cw is None:
         return None, None
     hz = s.get('spa/prediction_horizon')
-    hmax = float(np.nanmax(hz['v'])) if hz is not None and len(hz['t']) else 0.0
+    hc = horizon_at(s, np.array([cw[0], cw[1]])) if hz is not None and len(hz['t']) else [0.0]
+    in_comp = hz['v'][(hz['t'] >= cw[0]) & (hz['t'] <= cw[1])] if hz is not None else []
+    hmax = float(np.nanmax(np.concatenate([np.atleast_1d(hc), in_comp]))) if len(hc) else 0.0
     out = plots.crop(s, (cw[0], cw[1] + hmax))
     for k in keys:
         if out.get(k) is not None:
