@@ -343,8 +343,9 @@ private:
 
   void tick()
   {
-    if(!offboard_)
-      return;
+    // The mission runs from start-up in every mode. (It used to wait for PX4 to be
+    // in offboard, but px4_bridge only requests offboard once guidance setpoints
+    // are arriving -- so on the real drone neither ever started.)
     e_.setState(current_pose_);
     e_.run();
     // std::cout << "offboard_ " << offboard_ << std::endl;

@@ -114,7 +114,7 @@ In `vision_dashing_ws/src/load_nodes/px4/`, loaded in this order:
 | `IMU_GYRO_RATEMAX` | 400 | caps the gyro rate: less CPU |
 | `BAT1_N_CELLS` | 4 | 4S battery |
 | `BAT1_V_EMPTY` / `BAT1_V_CHARGED` | 3.70 / 4.20 V | cell voltage empty / full |
-| `BAT1_V_DIV` | 18.40913773 | voltage divider of the power module (calibrated) |
+| `BAT1_V_DIV` | 10.2674053 | voltage divider of the power module (recalibrated: 15.08 V measured, 27.04 V reported with 18.409) |
 | `CAL_BARO1_PRIO` | 100 | external barometer (LPS33HW) first |
 | `CAL_BARO0_PRIO` | 0 | internal barometer off (check which index is which with `listener sensor_baro`, `device_id`) |
 | `EKF2_EV_CTRL` | 11 | fuse mocap horizontal position + height + heading |
