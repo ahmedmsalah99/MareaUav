@@ -8,7 +8,3 @@
     # the ground!) the rigid-body-to-centre offset is measured and removed from
     # every pose sent to PX4. 0 = no correction.
     drone_center_z_ned_m: -0.165  # centre 16.5 cm above the floor (= LANDING_GEAR_BELOW_CENTER_M)
-    # Velocity to PX4 (fused when EKF2_EV_CTRL includes bit 2, = 15): world-frame position change
-    # over the last velocity_window_s of mocap samples, variance velocity_std_mps^2.
-    velocity_window_s: 0.1
-    velocity_std_mps: 0.05

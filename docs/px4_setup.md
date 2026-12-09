@@ -117,7 +117,7 @@ In `vision_dashing_ws/src/load_nodes/px4/`, loaded in this order:
 | `BAT1_V_DIV` | 10.2674053 | voltage divider of the power module (recalibrated: 15.08 V measured, 27.04 V reported with 18.409) |
 | `CAL_BARO1_PRIO` | 100 | external barometer (LPS33HW) first |
 | `CAL_BARO0_PRIO` | 0 | internal barometer off (check which index is which with `listener sensor_baro`, `device_id`) |
-| `EKF2_EV_CTRL` | 15 | fuse mocap horizontal position + height + velocity + heading (velocity from `mocap_px4_bridge`) |
+| `EKF2_EV_CTRL` | 11 | fuse mocap horizontal position + height + heading |
 | `EKF2_HGT_REF` | 3 | height from mocap |
 | `EKF2_GPS_CTRL`, `EKF2_BARO_CTRL`, `EKF2_RNG_CTRL` | 0 | no GPS, barometer or rangefinder in the estimate (mocap lab) |
 | `EKF2_MAG_TYPE` | 5 | no magnetometer: heading from mocap |
@@ -134,7 +134,7 @@ In `vision_dashing_ws/src/load_nodes/px4/`, loaded in this order:
 * **Load:** QGC > Vehicle Setup > Parameters > Tools > **Load from file...** >
   `vision_dashing_ws/src/load_nodes/px4/mocap_ekf2_qgc.params`, then reboot.
 * **Back to GPS** (plain sim, sea): load `gps_ekf2_qgc.params` the same way.
-* **What it does:** fuse mocap position, height, velocity and heading (`EKF2_EV_CTRL` 15,
+* **What it does:** fuse mocap position, height and heading (`EKF2_EV_CTRL` 11,
   `EKF2_HGT_REF` 3); ignore GPS, barometer, rangefinder and magnetometer; allow arming
   without GPS. `mocap_ekf2.params` lists the same values with the reason for each.
 * **`EKF2_EV_DELAY`:** set it to the real age of the mocap samples at PX4
