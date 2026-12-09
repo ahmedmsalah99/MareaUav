@@ -356,7 +356,6 @@ public:
     // NOTE the camera and sonar values must be referenced to the SAME plane, or
     // downDist steps at the switchSensor handover — which shows up as a jump in
     // both the landing height gate and comp()'s tracking error.
-    double cameraToDroneCenterZ;
     double sonarToDroneCenterZ;
     // LANDING_GEAR_BELOW_CENTER_M: drone centre to the bottom of the landing gear.
     // Added at load to the near-pad thresholds (COMP_HEIGHT_BASE/CAP, COMP_BACKOFF_BELOW,

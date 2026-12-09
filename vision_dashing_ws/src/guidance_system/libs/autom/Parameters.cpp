@@ -63,7 +63,6 @@ Parameters::Parameters() {
     padEstVelFilterTau   = 8.0;
     padEstVelMax   = 1.0;
     padEstYawOffset  = 0.0;
-    cameraToDroneCenterZ = 0.0;
     sonarToDroneCenterZ = 0.082;
     touchAccelMatchTol    = 1.0;
     touchXYSpeedMax        = 1.0;
@@ -367,8 +366,6 @@ bool Parameters::setKey(const std::string& param, double value) {
             else if( !param.compare("PAD_EST_YAW_OFFSET_RAD") )
                 padEstYawOffset = value;
 
-            else if( !param.compare("CAMERA_TO_DRONE_CENTER_Z_M") )
-                cameraToDroneCenterZ = value;
 
             else if( !param.compare("LANDING_GEAR_BELOW_CENTER_M") )
                 landingGearBelowCenter = value;
@@ -470,7 +467,6 @@ const std::set<std::string>& Parameters::perModeKeys() {
         "PAD_EST_VEL_FILTER_TAU_S",
         "PAD_EST_VEL_MAX_MPS",
         "PAD_EST_YAW_OFFSET_RAD",
-        "CAMERA_TO_DRONE_CENTER_Z_M",
         "SONAR_TO_DRONE_CENTER_Z_M",
         "LANDING_GEAR_BELOW_CENTER_M",
         "SENSOR_SWITCH_HEIGHT_M",
@@ -731,7 +727,6 @@ const std::vector<std::string>& Parameters::allKeys() {
         "PAD_EST_VEL_FILTER_TAU_S",
         "PAD_EST_VEL_MAX_MPS",
         "PAD_EST_YAW_OFFSET_RAD",
-        "CAMERA_TO_DRONE_CENTER_Z_M",
         "SONAR_TO_DRONE_CENTER_Z_M",
         "LANDING_GEAR_BELOW_CENTER_M",
         "TOUCH_ACCEL_MATCH_TOL_MPS2",
