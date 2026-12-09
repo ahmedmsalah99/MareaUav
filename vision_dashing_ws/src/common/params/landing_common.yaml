@@ -15,7 +15,7 @@ centered:                                          # CENTERED OVER THE PAD (chec
   OFF_CENTER_FRAMES_TO_LOSE_PAD:         70        # Consecutive off-centre frames after which the pad counts as LOST (no new vision frame at all = lost immediately).
 
 xy:                                                # HORIZONTAL (XY) CONTROLLER -- used in HOLD (after the slope) and in COMP only
-  XY_CONTROL_MODE:                       1         # 0 = DIRECT: follow the filtered pad position. 1 = PID on the vision error.
+  XY_CONTROL_MODE:                       0         # 0 = DIRECT: follow the filtered pad position. 1 = PID on the vision error.
   XY_PID_INT_MAX:                        1         # Upper limit of the PID integral term (mode 1).
   XY_PID_INT_MIN:                        -1        # Lower limit of the PID integral term (mode 1).
   XY_PID_OUTPUT_MAX_M:                   1.5       # Largest position correction the PID may command [m] (mode 1).
