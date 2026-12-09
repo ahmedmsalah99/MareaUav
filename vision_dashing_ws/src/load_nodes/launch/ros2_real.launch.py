@@ -3,7 +3,7 @@ import os
 from launch import LaunchDescription
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.actions import GroupAction, IncludeLaunchDescription
-from launch.actions import DeclareLaunchArgument, ExecuteProcess, SetEnvironmentVariable
+from launch.actions import DeclareLaunchArgument, ExecuteProcess, SetEnvironmentVariable, TimerAction
 from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration
 
@@ -39,6 +39,10 @@ def generate_launch_description():
                               description='Serial port wired to the flight controller'),
         DeclareLaunchArgument('agent_baud', default_value='2000000',
                               description='Must match the PX4 serial port baud (e.g. SER_TEL2_BAUD)'),
+        DeclareLaunchArgument('exec_start_delay_s', default_value='10.0',
+                              description='Start the executioner (mission) this many seconds after the '
+                                          'other nodes: it publishes each task once, so autom_node and '
+                                          'px4_bridge must already be listening'),
         DeclareLaunchArgument('mission_list', default_value='list.txt',
                               description='Mission file in guidance_system/lists'),
     ]
@@ -140,7 +144,7 @@ def generate_launch_description():
         apriltag_node,
         # rescue_node,   # disabled: not used in our experiments (CPU on the Pi)
         safety_node,
-        exec_node,
+        TimerAction(period=LaunchConfiguration('exec_start_delay_s'), actions=[exec_node]),
         autom_node,
         spa_node,
         heave_node,

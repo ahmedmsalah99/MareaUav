@@ -35,6 +35,10 @@ from ament_index_python.packages import get_package_share_directory
 def generate_launch_description():
 
     args = [
+        DeclareLaunchArgument('exec_start_delay_s', default_value='10.0',
+                              description='Start the executioner (mission) this many seconds after the '
+                                          'other nodes: it publishes each task once, so autom_node and '
+                                          'px4_bridge must already be listening'),
         DeclareLaunchArgument('mission_list', default_value='list_mocap.txt',
                               description='Mission file in common/lists (e.g. list_mocap_home.txt: '
                                           'take off, go to the point, land back at the take-off point)'),
@@ -213,7 +217,7 @@ def generate_launch_description():
         apriltag_node,
         # rescue_node,   # disabled: not used in our experiments (CPU on the Pi)
         safety_node,
-        exec_node,
+        TimerAction(period=LaunchConfiguration('exec_start_delay_s'), actions=[exec_node]),
         autom_node,
         spa_node,
         heave_node,
