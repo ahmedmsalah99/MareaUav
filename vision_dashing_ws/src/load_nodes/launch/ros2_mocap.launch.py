@@ -217,7 +217,10 @@ def generate_launch_description():
         apriltag_node,
         # rescue_node,   # disabled: not used in our experiments (CPU on the Pi)
         safety_node,
-        TimerAction(period=LaunchConfiguration('exec_start_delay_s'), actions=[exec_node]),
+        # The timer fires after the surrounding group's namespace scope has ended, so the
+        # namespace is pushed again inside it (absolute: same /splash as everything else).
+        TimerAction(period=LaunchConfiguration('exec_start_delay_s'),
+                    actions=[GroupAction([PushRosNamespace('/splash'), exec_node])]),
         autom_node,
         spa_node,
         heave_node,
