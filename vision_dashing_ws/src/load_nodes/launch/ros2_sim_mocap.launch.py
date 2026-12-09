@@ -203,10 +203,7 @@ def generate_launch_description():
         apriltag_node,
         # rescue_node,   # disabled: not used in our experiments (CPU on the Pi)
         safety_node,
-        # Started 10 s after the other nodes: it publishes each task once, so the guidance
-        # (autom_node) and px4_bridge must already be listening. The timer fires after the
-        # group's namespace scope has ended, so /splash is pushed again inside it.
-        TimerAction(period=10.0, actions=[GroupAction([PushRosNamespace('/splash'), exec_node])]),
+        exec_node,
         autom_node,
         spa_node,
         heave_node,
