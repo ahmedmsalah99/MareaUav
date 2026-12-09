@@ -146,9 +146,7 @@ def generate_launch_description():
         output='screen',
         parameters=[{'mocap_topic': '/splash/mocap/iris/pose',
                      'px4_topic': '/splash/fmu/in/vehicle_visual_odometry',
-                     'drone_center_z_ned_m': 0.0,     # sim: model origin is the centre
-                     'velocity_window_s': 0.1,        # mocap velocity to PX4 (see config/params.yaml)
-                     'velocity_std_mps': 0.05}],
+                     'drone_center_z_ned_m': 0.0}],   # sim: model origin is the centre
     )
 
     mocap_pad_bridge_node = Node(

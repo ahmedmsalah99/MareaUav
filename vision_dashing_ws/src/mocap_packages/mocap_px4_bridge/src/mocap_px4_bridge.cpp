@@ -4,7 +4,6 @@
 #include <memory>
 #include <cmath>
 #include <array>
-#include <deque>
 
 #include <Eigen/Dense>
 
@@ -32,13 +31,6 @@ public:
 		// NED z [m] of the drone centre when it sits on the ground (negative = above
 		// the floor). 0 disables the correction. From config/params.yaml, no default.
 		_center_z_ned = this->declare_parameter<double>("drone_center_z_ned_m");
-		// World-frame velocity sent to PX4 (fused with EKF2_EV_CTRL bit 2): position change over the
-		// last velocity_window_s [s] of samples, with variance velocity_std_mps^2.
-		// Without it the EKF has to infer velocity from position + IMU only, and in the
-		// mocap sim it was off by several cm/s while the position was right.
-		_vel_window = this->declare_parameter<double>("velocity_window_s");
-		const double vel_std = this->declare_parameter<double>("velocity_std_mps");
-		_vel_var = static_cast<float>(vel_std * vel_std);
 
 		const std::string mocap_topic = this->get_parameter("mocap_topic").as_string();
 		const std::string px4_topic = this->get_parameter("px4_topic").as_string();
@@ -59,12 +51,6 @@ private:
 	bool   _first_mocap = true;
 	double _z_off = 0.0;
 	double _euler_angles[3] = {0.0, 0.0, 0.0};
-
-	struct Sample { double t; double p[3]; };
-	std::deque<Sample> _hist;        // recent NED positions (drone centre) with sample time [s]
-	double _vel_window = 0.1;
-	float  _vel_var    = 0.0025f;
-	void fillVelocity(px4_msgs::msg::VehicleOdometry &odom);
 
 	rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr poseSub;
 	rclcpp::Publisher<px4_msgs::msg::VehicleOdometry>::SharedPtr odomPub;
@@ -129,7 +115,6 @@ void MocapPX4Bridge::poseCallback(const geometry_msgs::msg::PoseStamped::UniqueP
 	// Move the rigid-body point to the drone centre (lab StatesHandler::fixingOdometry).
 	quaternionToEuler(odomMsg.q);
 	fixingOdometry(odomMsg);
-	fillVelocity(odomMsg);
 
 	odomPub -> publish(odomMsg);
 	RCLCPP_INFO_ONCE(get_logger(), "Sent to PX4 as:");
@@ -137,38 +122,6 @@ void MocapPX4Bridge::poseCallback(const geometry_msgs::msg::PoseStamped::UniqueP
 					odomMsg.position[1], odomMsg.position[2]);
 	RCLCPP_INFO_ONCE(get_logger(), "q: %f, %f, %f, %f", odomMsg.q[0],
 					odomMsg.q[1], odomMsg.q[2], odomMsg.q[3]);
-}
-
-
-// %%%--------------------------%%%
-// --------- VELOCITY FROM POSES ----------
-
-// World-frame velocity of the drone centre: (newest - oldest) / dt over the samples of the
-// last _vel_window seconds (a difference over several samples, so the jitter of a
-// single 8 ms step at 120 Hz is not amplified). Until the window holds a span of at
-// least half its length, the velocity is sent as NaN (= not available).
-void MocapPX4Bridge::fillVelocity(px4_msgs::msg::VehicleOdometry &odom)
-{
-	const double t = odom.timestamp_sample * 1e-6;
-	if (!_hist.empty() && (t <= _hist.back().t || t - _hist.back().t > 0.5))
-		_hist.clear();                                   // time went back or a long gap: restart
-	_hist.push_back({t, {odom.position[0], odom.position[1], odom.position[2]}});
-	while (_hist.size() > 2 && t - _hist[1].t >= _vel_window) _hist.pop_front();
-
-	// Same world frame as the position (pose_frame FRD: world-fixed, mocap heading).
-	odom.velocity_frame = odom.VELOCITY_FRAME_FRD;
-	const double dt = t - _hist.front().t;
-	if (dt >= 0.5 * _vel_window) {
-		for (int i = 0; i < 3; ++i) {
-			odom.velocity[i] = static_cast<float>((_hist.back().p[i] - _hist.front().p[i]) / dt);
-			odom.velocity_variance[i] = _vel_var;
-		}
-	} else {
-		for (int i = 0; i < 3; ++i) {
-			odom.velocity[i] = NAN;
-			odom.velocity_variance[i] = NAN;
-		}
-	}
 }
 
 
