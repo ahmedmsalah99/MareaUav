@@ -6,7 +6,7 @@
 # mocap_px4_bridge (lab package) publishes the drone pose on /fmu/in/vehicle_visual_odometry (FRD, position + attitude).
 
 param set EKF2_GPS_CTRL 0        # do not fuse GPS (none indoors; in sim the simulated GPS is ignored)
-param set EKF2_EV_CTRL 11        # fuse external vision: horizontal position (1) + vertical position (2) + yaw (8)
+param set EKF2_EV_CTRL 15       # mocap horizontal pos (1) + vertical pos (2) + velocity (4) + yaw (8). Velocity comes from mocap_px4_bridge (pose differences); without it the EKF velocity was off by cm/s.
 param set EKF2_HGT_REF 3         # height reference = vision
 param set EKF2_BARO_CTRL 0       # do not fuse the barometer (drifts indoors, conflicts with mocap height)
 param set EKF2_RNG_CTRL 0        # do not fuse the rangefinder for height: mocap gives it
