@@ -80,7 +80,7 @@ sea_calm:                                          # CALM-SEA GATE: the sea must
   SEA_CALM_HOLD_S:                       5.0       # All of the above must hold without a break this long [s].
 
 comp:                                              # COMP: follow the heaving pad at close range
-  # Heave margin: the peak UPWARD pad speed over the last COMP_HEAVE_PEAK_WINDOW_S seconds, added (as metres) to the COMP height
+  # Heave margin: the peak UPWARD pad speed over the last COMP_HEAVE_PEAK_WINDOW_S seconds, times the control-loop dt, added to the COMP height
   # and to the GO height gate, so both grow in rough seas. Each sum is then capped.
   COMP_LEAD_TIME_S:                      0.1       # How far ahead the heave prediction is used [s]; should match the heave estimator's prediction horizon.
   COMP_HEIGHT_P_GAIN:                    3.0       # COMP height command = drone Z + gain * (wanted COMP height - current gap).

@@ -420,7 +420,7 @@ void Lander::updateSignals() {
     pushPredHistory(_heaveUpSamples, v, _seaState.dt, param.compHeavePeakWindow);
     double peak = 0.0;
     for (auto &s : _heaveUpSamples) peak = std::max(peak, s.second);
-    _heaveUpMax = peak;
+    _heaveUpMax = peak * _dt;   // m/s -> m: how far the pad rises in one control step
   }
 
 	if( _VisionPose.VisionDataUpdated )

@@ -42,7 +42,7 @@ hold:                                              # HOLD: hover above the pad (
   HOLD_TO_COMP_WAIT_S:                   3.0       # COMP conditions must hold without a break this long before COMP starts [s].
 
 comp:                                              # COMP: follow the heaving pad at close range
-  # Heave margin: the peak UPWARD pad speed over the last COMP_HEAVE_PEAK_WINDOW_S seconds, added (as metres) to the COMP height
+  # Heave margin: the peak UPWARD pad speed over the last COMP_HEAVE_PEAK_WINDOW_S seconds, times the control-loop dt, added to the COMP height
   # and to the GO height gate, so both grow in rough seas. Each sum is then capped.
   COMP_HEIGHT_BASE_M:                    0.07      # Gear-to-pad clearance kept in COMP in a calm sea [m] (+ LANDING_GEAR_BELOW_CENTER_M internally).
   COMP_HEAVE_PEAK_WINDOW_S:              7.5       # Window for the heave margin's peak upward speed [s].
