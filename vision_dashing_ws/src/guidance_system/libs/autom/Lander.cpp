@@ -33,8 +33,7 @@ Lander::Lander()
 
 	_envSim = common::runModeIsGazebo(common::runModeFromEnv());
 	std::cout << "[OFFSETS] M2M_MODE " << common::runModeName(common::runModeFromEnv())
-	          << " -> camera " << param.cameraToDroneCenterZ
-	          << " sonar "    << param.sonarToDroneCenterZ
+	          << " -> sonar " << param.sonarToDroneCenterZ
 	          << std::endl;
 
 	// std::cout<<"Params: "<<param.altMaxAbovePad<<std::endl;
@@ -441,7 +440,6 @@ void Lander::updateSignals() {
 
   // Sensor mounting comes from the per-mode file (landing_<mode>.yaml): the
   // simulated sensors sit at different places than the real ones.
-  const double camOffset   = param.cameraToDroneCenterZ;
   const double sonarOffset = param.sonarToDroneCenterZ;
 
   // dz is negative-down (downDist = -dz), so a positive offset is SUBTRACTED
@@ -457,7 +455,7 @@ void Lander::updateSignals() {
                 << " m: using the camera height" << std::endl;
   }
   if( switchSensor || !sonarOk )
-		dz = _VisionPose.getZ() - camOffset;
+		dz = _VisionPose.getZ();   // AprilTag already gives the pad relative to the drone centre (camera_mount)
 	else
 		dz = -(_UltraInfo.getZ() + sonarOffset);
 
@@ -469,11 +467,11 @@ void Lander::updateSignals() {
     // into comp()'s tracking error at the worst possible moment.
     static int sensorLogTick = 0;
     if ((sensorLogTick++ % 25) == 0) {
-      const double visionDist = -_VisionPose.getZ() + camOffset;
+      const double visionDist = -_VisionPose.getZ();
       const double sonarDist  =  _UltraInfo.getZ()  + sonarOffset;
       // std::cout << "[SENSOR] switchSensor " << switchSensor
       //           << " | visionRaw " << -_VisionPose.getZ()
-      //           << " +off " << camOffset << " = " << visionDist
+      //           << " = " << visionDist
       //           << " | sonarRaw " << _UltraInfo.getZ()
       //           << " +off " << sonarOffset << " = " << sonarDist
       //           << " | handoverStep " << (sonarDist - visionDist)
