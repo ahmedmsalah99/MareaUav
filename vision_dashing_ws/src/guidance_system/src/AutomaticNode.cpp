@@ -134,7 +134,7 @@ public:
       std::bind(&AutomaticNode::onPlatformPose, this, std::placeholders::_1));
 
     actual_task_sub_ = create_subscription<ulisse_msgs::msg::ActualTask>(
-      "actual_task", reliable_qos,
+      "actual_task", rclcpp::QoS(rclcpp::KeepLast(1)).reliable().transient_local(),  // latched: see ExecNode
       std::bind(&AutomaticNode::onActualTask, this, std::placeholders::_1));
 
     platform_center_sub_ = create_subscription<geometry_msgs::msg::TransformStamped>(

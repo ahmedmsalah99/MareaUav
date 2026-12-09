@@ -124,7 +124,7 @@ public:
 
     // Internal: actual_task from Executioner.
     actual_task_sub_ = create_subscription<ulisse_msgs::msg::ActualTask>(
-      "actual_task", reliable_qos,
+      "actual_task", rclcpp::QoS(rclcpp::KeepLast(1)).reliable().transient_local(),  // latched: see ExecNode
       std::bind(&SafetyHandlerNode::onActualTask, this, std::placeholders::_1));
 
     // Internal: safety_ack from Executioner.
