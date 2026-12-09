@@ -133,7 +133,11 @@ public:
     auto reliable_qos = rclcpp::QoS(rclcpp::KeepLast(1)).reliable();
 
     // -------- Publishers --------
-    actual_task_pub_ = create_publisher<ulisse_msgs::msg::ActualTask>("actual_task", reliable_qos);
+    // Latched (transient local, depth 1): each task is published ONCE, and the first one
+    // goes out right after start-up, before DDS has connected the subscribers (a few
+    // hundred ms). A subscriber that connects later still gets the current task.
+    // The subscribers (autom_node, safety_handler_node, px4_bridge) request it too.
+    actual_task_pub_ = create_publisher<ulisse_msgs::msg::ActualTask>("actual_task", rclcpp::QoS(rclcpp::KeepLast(1)).reliable().transient_local());
     safety_ack_pub_  = create_publisher<ulisse_msgs::msg::SafetyAck>("safety_ack", reliable_qos);
 
     // -------- Subscriptions --------
