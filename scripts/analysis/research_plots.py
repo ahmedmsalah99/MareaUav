@@ -8,6 +8,9 @@ and the main events (takeoff, HOLD, COMP, GO, touchdown) are marked with numbers
 the 3-D path.
 """
 
+import os
+import re
+
 import numpy as np
 import matplotlib.pyplot as plt
 from mpl_toolkits.mplot3d import Axes3D  # noqa: F401  (registers the 3-D projection)
@@ -237,26 +240,45 @@ def vision_quality(s, out_dir):
     return plots._save(fig, out_dir, 'vision_quality')
 
 
-def height_sources(s, out_dir, switch_m=0.38):
-    """Height above the pad: camera, sonar and truth, with the camera/sonar handover height."""
+_PARAMS = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..',
+                       'vision_dashing_ws', 'src', 'common', 'params')
+
+
+def _landing_param(s, name, default):
+    """A value from landing_<mode>.yaml (sim / mocap by the run's truth source)."""
+    mode = 'sim' if str(s.get('truth', '')).startswith('sim') else 'mocap'
+    try:
+        txt = open(os.path.join(_PARAMS, f'landing_{mode}.yaml')).read()
+        return float(re.search(rf'^\s*{name}:\s*([-0-9.]+)', txt, re.M).group(1))
+    except (OSError, AttributeError, ValueError):
+        return default
+
+
+def height_sources(s, out_dir):
+    """Drone centre height above the pad: truth, camera and sonar, all on the same reference
+    (the sonar reading + SONAR_TO_DRONE_CENTER_Z_M, as the guidance uses it), with the
+    camera/sonar handover (SENSOR_SWITCH_HEIGHT_M + the sonar offset)."""
     vis, son, d, p = s.get('vision'), s.get('sonar'), s.get('drone'), s.get('pad')
     win = _landing_window(s, pre=3.0)
     if vis is None and son is None:
         return None
+    sonar_off = _landing_param(s, 'SONAR_TO_DRONE_CENTER_Z_M', 0.115)
+    switch_m = _landing_param(s, 'SENSOR_SWITCH_HEIGHT_M', 0.38) + sonar_off
     t0 = plots._t0(s)
     fig, ax = plt.subplots(figsize=(W, 2.6))
     plots._shade_states(ax, s, t0)
     if d is not None and p is not None:
-        ax.plot(d['t'] - t0, d['z'] - interp(p, 'z', d['t']), label='Truth (centre - pad)', **TRUTH)
+        ax.plot(d['t'] - t0, d['z'] - interp(p, 'z', d['t']), label='Truth', **TRUTH)
     if vis is not None:
         ax.plot(vis['t'] - t0, np.abs(vis['z']), '.', ms=2, color=OKABE[0], label='Camera')
     if son is not None:
         ok = son['valid'] > 0.5
-        ax.plot(son['t'][ok] - t0, son['z'][ok], 'x', ms=2.5, color=OKABE[1], label='Sonar (valid)')
-    ax.axhline(switch_m, color='0.3', lw=0.8, ls=':', label=f'handover {switch_m:.2f} m')
+        ax.plot(son['t'][ok] - t0, son['z'][ok] + sonar_off, 'x', ms=2.5, color=OKABE[1],
+                label=f'Sonar (valid, +{sonar_off:.3f})')
+    ax.axhline(switch_m, color='0.3', lw=0.8, ls=':', label=f'handover {switch_m:.3f} m')
     if win is not None:
         ax.set_xlim(win[0] - t0, win[1] - t0); ax.set_ylim(0, 2.0)
-    ax.set_xlabel('time [s]'); ax.set_ylabel('height above pad [m]'); ax.legend(ncol=4, fontsize=7)
+    ax.set_xlabel('time [s]'); ax.set_ylabel('drone centre above pad [m]'); ax.legend(ncol=4, fontsize=7)
     return plots._save(fig, out_dir, 'height_sources')
 
 
