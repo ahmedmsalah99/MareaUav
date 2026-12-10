@@ -44,11 +44,11 @@ hold:                                              # HOLD: hover above the pad (
 comp:                                              # COMP: follow the heaving pad at close range
   # Heave margin: the peak UPWARD pad speed over the last COMP_HEAVE_PEAK_WINDOW_S seconds, times the control-loop dt, added to the COMP height
   # and to the GO height gate, so both grow in rough seas. Each sum is then capped.
-  COMP_HEIGHT_BASE_M:                    0.17      # Gear-to-pad clearance kept in COMP in a calm sea [m] (+ LANDING_GEAR_BELOW_CENTER_M internally).
+  COMP_HEIGHT_BASE_M:                    0.21      # Gear-to-pad clearance kept in COMP in a calm sea [m] (+ LANDING_GEAR_BELOW_CENTER_M internally).
   COMP_HEAVE_PEAK_WINDOW_S:              7.5       # Window for the heave margin's peak upward speed [s].
   COMP_HEIGHT_CAP_M:                     0.7       # COMP height = min(base + heave margin, this) [m]. Above it nothing else happens: the drone just holds at the cap. Gear clearance (+ gear internally).
-  COMP_BACKOFF_BELOW_M:                  0.1       # Gear closer to the pad than this: stop following and back off upwards [m] (+ gear internally).
-  COMP_RESUME_ABOVE_M:                   0.13      # Resume following once the gear is farther than this [m] (+ gear internally).
+  COMP_BACKOFF_BELOW_M:                  0.17      # Gear closer to the pad than this: stop following and back off upwards [m] (+ gear internally).
+  COMP_RESUME_ABOVE_M:                   0.19      # Resume following once the gear is farther than this [m] (+ gear internally).
   COMP_VEL_MATCH_ABOVE_MPS:              0.1       # When the pad rises faster than this, also match its vertical speed [m/s].
 
 abort:                                             # ABORT: give up if COMP is not reached, return to the take-off point and land there
@@ -56,13 +56,12 @@ abort:                                             # ABORT: give up if COMP is n
 
 go:                                                # GO DECISION: commit to landing (COMP -> LAND)
   GO_XY_ERR_MAX_M:                       0.03      # X and Y errors to the pad centre must each be under this [m].
-  GO_HEIGHT_BASE_M:                      0.2       # Gear-to-pad clearance must be under this in a calm sea [m] (+ gear internally).
+  GO_HEIGHT_BASE_M:                      0.23      # Gear-to-pad clearance must be under this in a calm sea [m] (+ gear internally).
   GO_HEIGHT_CAP_M:                       0.5       # Height gate = min(base + heave margin, this) [m]. Keep consistent with COMP_HEIGHT_CAP_M, or GO is never given. Gear clearance (+ gear internally).
   GO_HOLD_S:                             5.0       # All of the above must hold without a break this long [s].
   GO_VOTE_WINDOW_S:                      1.5       # Majority vote over the raw GO decision in this window [s].
   GO_VOTE_FRACTION:                      0.6       # Fraction (0..1] of the window that must be GO.
   GO_LATCH_S:                            0.25      # A GO or NO-GO decision is kept at least this long [s].
-  GO_FORCE_IF_SONAR_BELOW_M:             0.2       # A fresh, valid sonar reading under this makes the sea-state GO true whatever the roll/pitch/heave limits say [m] (the drone is effectively down). The position and height checks of COMP -> LAND still apply.
 
 land:                                              # LAND: committed descent after GO
   LAND_DESCEND_SPEED_MPS:                1.0       # Descent speed [m/s].
