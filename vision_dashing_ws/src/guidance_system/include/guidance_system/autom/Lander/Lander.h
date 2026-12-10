@@ -762,6 +762,7 @@ private:
     // Integral of the slope's XY tracking error (slopeXYKi), reset at slope start.
     double _slopeIntX = 0.0;
     double _slopeIntY = 0.0;
+    double _slopeIntZ = 0.0;
 
     /**
      * @brief Logic and signals helpers
