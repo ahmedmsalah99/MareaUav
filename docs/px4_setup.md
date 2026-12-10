@@ -144,6 +144,25 @@ In `vision_dashing_ws/src/load_nodes/px4/`, loaded in this order:
 * **Don't set `EKF2_EV_POS_X/Y/Z`:** the drone-centre offset is already applied in
   `mocap_px4_bridge`.
 
+### GPS flights: vertical estimate and accelerometer bias (limitation)
+With GPS (sea, plain sim) PX4 has no external height or velocity as precise as mocap, so its
+vertical velocity leans on the accelerometer. An accelerometer z bias that EKF2 has not
+learned shows up as a wrong vertical speed, and COMP then **hangs above its height**:
+* **Symptom:** in COMP the guidance asks for ~0.2-0.3 m below the drone every tick
+  (`cmdMinusState`), PX4 reports descending at about that speed (`stateVz`), but its height
+  (`stateZ`) does not go down (and may drift up). `heightOk` stays 0, no landing.
+* **Why:** PX4's velocity loop thinks the requested descent is already happening, so it does
+  not change thrust. Pushing harder from the guidance does not help (it only moves the number
+  PX4 reports).
+* **Seen in sim:** the stock Iris IMU drew a random accel bias up to ~0.2 m/s² per launch and
+  let it wander (`accelerometerTurnOnBiasSigma` 0.196, `accelerometerRandomWalk` 0.006);
+  lowered to 0.02 / 0.0006 in `Firmware/models/iris/iris.sdf.jinja`, which fixed it.
+* **On the real drone:** calibrate the accelerometer (QGC > Sensors) and check, while
+  hovering, that `listener estimator_sensor_bias` shows `accel_bias` small and
+  `accel_bias_stable: True` before relying on GPS landings. In a steady hover
+  `listener sensor_combined` should show `accelerometer_m_s2[2]` ≈ -9.81. Mocap flights are
+  not affected (vision height and velocity are fused).
+
 ### RC switches
 Check them: `ros2 topic echo /splash/fmu/out/manual_control_setpoint --field aux2`
 (-1 / 0 / +1 when you move the mode switch).
