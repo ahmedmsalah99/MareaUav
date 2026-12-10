@@ -50,7 +50,7 @@ height_sensors:                                    # HEIGHT SENSORS
   # Camera and sonar must be measured to the SAME point, or the height jumps when the Lander switches between them.
   SONAR_TO_DRONE_CENTER_Z_M:             0.115     # Sonar [m]: effective 11.5 cm below the centre (bench: reading - 0.05 = gear clearance at 0.24 and 0.29 m; gear 0.165).
   LANDING_GEAR_BELOW_CENTER_M:           0.165     # Drone centre to the bottom of the landing gear [m] (real drone; same as mocap_px4_bridge drone_center_z_ned_m). Added to the COMP/GO clearances in landing_common.yaml.
-  SENSOR_SWITCH_HEIGHT_M:                0.38      # Above this camera-measured height the height comes from the camera, below it from the sonar [m]. Real HC-SR04 on the drone: reliable only up to ~0.38 m (bench test); = ultrasonic.yaml max_range_m.
+  SENSOR_SWITCH_HEIGHT_M:                0.495     # Below this camera height (drone centre to pad) the sonar is used while valid [m]: sonar max reading 0.38 + SONAR_TO_DRONE_CENTER_Z_M 0.115. Invalid sonar falls back to the camera.
 
 init:                                              # INIT: fly to the START POINT
   # The start point is behind the pad and above it; the SLOPE then glides from it to HOLD_HEIGHT_M above the pad.
@@ -62,7 +62,7 @@ slope:                                             # SLOPE: timed glide from the
   SLOPE_XY_KI:                           0.3       # Integral gain removing the drone's trailing lag behind the moving target [1/s]. 0 = off.
 
 hold:                                              # HOLD: hover above the pad (all heights are drone-to-pad)
-  HOLD_HEIGHT_M:                         1.0       # Target hover height [m]; the slope ends here. MOCAP: kept above SENSOR_SWITCH_HEIGHT_M (0.38) so HOLD does not sit on the camera/sonar handover. (sim: 1.5)
+  HOLD_HEIGHT_M:                         1.0       # Target hover height [m]; the slope ends here. MOCAP: kept above SENSOR_SWITCH_HEIGHT_M (0.495) so HOLD does not sit on the camera/sonar handover. (sim: 1.5)
   HOLD_DESCEND_ABOVE_M:                  1.2       # Higher than this: step down [m]. (sim: 1.8)
   HOLD_COMP_BELOW_M:                     0.9       # Lower than this: COMP may start [m]. Between the two: just hold. (sim: 1.2)
 

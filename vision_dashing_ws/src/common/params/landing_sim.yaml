@@ -49,7 +49,7 @@ height_sensors:                                    # HEIGHT SENSORS
   # Camera and sonar must be measured to the SAME point, or the height jumps when the Lander switches between them.
   SONAR_TO_DRONE_CENTER_Z_M:             0.115     # Sonar [m]: 11.5 cm below the centre, as the real drone (iris.sdf.jinja sonar_link).
   LANDING_GEAR_BELOW_CENTER_M:           0.165     # Drone centre to the bottom of the landing gear [m] (sim iris: legs in iris.sdf.jinja, feet 0.165 m below the centre, as the real drone's longer legs). Added to the COMP/GO clearances in landing_common.yaml.
-  SENSOR_SWITCH_HEIGHT_M:                0.38      # Above this camera-measured height the height comes from the camera, below it from the sonar [m]. Same as the real drone (sonar limited to the real 0.21-0.38 m in ultrasonic_sim.yaml).
+  SENSOR_SWITCH_HEIGHT_M:                0.495     # Below this camera height (drone centre to pad) the sonar is used while valid [m]: sonar max reading 0.38 + SONAR_TO_DRONE_CENTER_Z_M 0.115. Invalid sonar falls back to the camera.
 
 init:                                              # INIT: fly to the START POINT
   # The start point is behind the pad and above it; the SLOPE then glides from it to HOLD_HEIGHT_M above the pad.
