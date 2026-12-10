@@ -89,8 +89,6 @@ Parameters::Parameters() {
     initWaitTicks = 20;
     holdDescendAllowedMaxXYSpeed = 0.3;
     compHeightPGain = 3.0;
-    compHeightIGain = 0.5;
-    compHeightIMax  = 0.15;
     landDisarmResendInterval = 0.1;
     landDisarmResendFor = 2.0;
     touchAccelClip = 20.0;
@@ -420,10 +418,6 @@ bool Parameters::setKey(const std::string& param, double value) {
             else if( !param.compare("HOLD_DESCEND_ALLOWED_MAX_XY_SPEED_MPS") )
                 holdDescendAllowedMaxXYSpeed = value;
 
-            else if( !param.compare("COMP_HEIGHT_I_GAIN") )
-                compHeightIGain = value;
-            else if( !param.compare("COMP_HEIGHT_I_MAX_M") )
-                compHeightIMax = value;
             else if( !param.compare("COMP_HEIGHT_P_GAIN") )
                 compHeightPGain = value;
 
@@ -755,8 +749,6 @@ const std::vector<std::string>& Parameters::allKeys() {
         "INIT_WAIT_TICKS",
         "HOLD_DESCEND_ALLOWED_MAX_XY_SPEED_MPS",
         "COMP_HEIGHT_P_GAIN",
-        "COMP_HEIGHT_I_GAIN",
-        "COMP_HEIGHT_I_MAX_M",
         "LAND_DISARM_RESEND_INTERVAL_S",
         "LAND_DISARM_RESEND_FOR_S",
         "TOUCH_ACCEL_CLIP_MPS2",

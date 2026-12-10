@@ -50,8 +50,6 @@ comp:                                              # COMP: follow the heaving pa
   COMP_HEIGHT_CAP_M:                     0.7       # COMP height = min(base + heave margin, this) [m]. Above it nothing else happens: the drone just holds at the cap. Gear clearance (+ gear internally).
   COMP_BACKOFF_BELOW_M:                  0.17      # Gear closer to the pad than this: stop following and back off upwards [m] (+ gear internally).
   COMP_RESUME_ABOVE_M:                   0.19      # Resume following once the gear is farther than this [m] (+ gear internally).
-  COMP_HEIGHT_I_GAIN:                    0.5       # Downward-only integral on the COMP height error [1/s]: builds while the drone stays above the COMP height, reset as soon as it gets there, the pad rises, back-off starts or COMP is left.
-  COMP_HEIGHT_I_MAX_M:                   0.15      # Cap on that integral's extra downward command [m].
   COMP_VEL_MATCH_ABOVE_MPS:              0.1       # When the pad rises faster than this, also match its vertical speed [m/s].
 
 abort:                                             # ABORT: give up if COMP is not reached, return to the take-off point and land there
