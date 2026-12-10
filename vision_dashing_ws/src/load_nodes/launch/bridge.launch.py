@@ -42,14 +42,15 @@ def generate_launch_description():
         '/splash/laser/sonar', 
         '/splash/ultrasonic/sonar', 
         'sensor_msgs/msg/Range',
-        # Use a simple Python expression. 
-        # Note: We remove the extra quotes around the math to let relay_field evaluate it directly.
+        # Centre ray of the cone (index len//2 of the 5x5 scan), like a single-beam sonar
+        # pointing straight down. The minimum of the cone read the raised edge of a tilted
+        # pad, i.e. 2-8 cm short in the unscaled sea. No echo (inf) -> range_max.
         '{header: m.header, \
           field_of_view: 0.1, \
           max_range: m.range_max, \
           min_range: m.range_min, \
           radiation_type: 0, \
-          range: "m.range_max if min(m.ranges) > m.range_max else min(m.ranges)"}'
+          range: "m.range_max if m.ranges[len(m.ranges)//2] > m.range_max else m.ranges[len(m.ranges)//2]"}'
     ]
 )
      # Create the launch description and populate
