@@ -71,7 +71,6 @@ Parameters::Parameters() {
     touchImpactWindow = 0.5;
     touchConfirmHold      = 0.3;
     logPredLookback     = 0.5;
-    goForceIfSonarBelow = 0.2;
     simpleLandFinalHeight = 0.25;
     holdToCompTimeout = 60.0;
     abortAltitude = 6.0;
@@ -339,8 +338,6 @@ bool Parameters::setKey(const std::string& param, double value) {
             else if( !param.compare("SIMPLE_LAND_FINAL_HEIGHT_M") )
                 simpleLandFinalHeight = value;
 
-            else if( !param.compare("GO_FORCE_IF_SONAR_BELOW_M") )
-                goForceIfSonarBelow = value;
 
             else if( !param.compare("GO_LATCH_S") )
                 goLatch = value;
@@ -718,7 +715,6 @@ const std::vector<std::string>& Parameters::allKeys() {
         "ABORT_ALTITUDE_M",
         "ABORT_ARRIVED_TOL_M",
         "SIMPLE_LAND_FINAL_HEIGHT_M",
-        "GO_FORCE_IF_SONAR_BELOW_M",
         "GO_LATCH_S",
         "GO_VOTE_WINDOW_S",
         "GO_VOTE_FRACTION",

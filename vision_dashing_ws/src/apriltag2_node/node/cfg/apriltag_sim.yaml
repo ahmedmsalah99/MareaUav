@@ -36,7 +36,7 @@
         # Same in every mode: matches the sim model (iris.sdf: 0.06 0 -0.03) and the mocap measurement.
         camera_mount.x: 0.06
         camera_mount.y: 0.0
-        camera_mount.z: -0.075
+        camera_mount.z: -0.061
         camera_mount.roll: 3.14159265
         camera_mount.pitch: 0.0
         camera_mount.yaw: -1.570796325
