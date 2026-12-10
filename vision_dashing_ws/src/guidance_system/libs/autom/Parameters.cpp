@@ -51,6 +51,8 @@ Parameters::Parameters() {
     slopeDuration        = 8.0;
     slopeXYKi              = 0.3;
     slopeXYIntMax          = 1.0;
+    slopeZKi               = 0.5;
+    slopeZIntMax           = 0.3;
     goRollMax      = 0.20;
     goPitchMax     = 0.20;
     goRollRateMax  = 0.10;
@@ -306,6 +308,10 @@ bool Parameters::setKey(const std::string& param, double value) {
             else if( !param.compare("SLOPE_DURATION_S") )
                 slopeDuration = value;
 
+            else if( !param.compare("SLOPE_Z_KI") )
+                slopeZKi = value;
+            else if( !param.compare("SLOPE_Z_INT_MAX_M") )
+                slopeZIntMax = value;
             else if( !param.compare("SLOPE_XY_KI") )
                 slopeXYKi = value;
 
@@ -518,6 +524,7 @@ const std::set<std::string>& Parameters::perModeKeys() {
         "INIT_START_POINT_XY_TOL_M",
         "INIT_START_POINT_Z_TOL_M",
         "SLOPE_XY_KI",
+        "SLOPE_Z_KI",
         "HOLD_HEIGHT_M",
         "HOLD_DESCEND_ABOVE_M",
         "HOLD_COMP_BELOW_M",
@@ -712,6 +719,8 @@ const std::vector<std::string>& Parameters::allKeys() {
         "SLOPE_DURATION_S",
         "SLOPE_XY_KI",
         "SLOPE_XY_INT_MAX_M",
+        "SLOPE_Z_KI",
+        "SLOPE_Z_INT_MAX_M",
         "GO_ROLL_MAX_RAD",
         "GO_PITCH_MAX_RAD",
         "GO_ROLL_RATE_MAX_RADPS",

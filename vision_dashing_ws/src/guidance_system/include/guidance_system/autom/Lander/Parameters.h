@@ -168,6 +168,8 @@ public:
     // differentiating anything; reset at every slope start. 0 disables it.
     double slopeXYKi;
     double slopeXYIntMax;
+    double slopeZKi;        // [1/s] slope Z tracking integral (same idea as slopeXYKi)
+    double slopeZIntMax;    // [m]   its clamp
 
     // Descent velocity (m per tick) applied in desc()
     double holdDescendStep;

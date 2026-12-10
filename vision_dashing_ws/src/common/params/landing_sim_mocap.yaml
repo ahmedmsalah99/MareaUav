@@ -60,6 +60,7 @@ init:                                              # INIT: fly to the START POIN
 
 slope:                                             # SLOPE: timed glide from the start point down to HOLD_HEIGHT_M above the pad
   SLOPE_XY_KI:                           0.3       # Integral gain removing the drone's trailing lag behind the moving target [1/s]. 0 = off.
+  SLOPE_Z_KI:                            0.5       # Same for Z: integral removing the drone's lag behind the descending slope command [1/s]. 0 = off.
 
 hold:                                              # HOLD: hover above the pad (all heights are drone-to-pad)
   HOLD_HEIGHT_M:                         1.0       # Target hover height [m]; the slope ends here. MOCAP: kept above the sensor switch (0.38 + sonar offset) so HOLD does not sit on the camera/sonar handover. (sim: 1.5)

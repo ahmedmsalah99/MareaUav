@@ -34,6 +34,7 @@ init:                                              # INIT: fly to the START POIN
 slope:                                             # SLOPE: timed glide from the start point down to HOLD_HEIGHT_M above the pad
   SLOPE_DURATION_S:                      8.0       # How long the glide takes [s].
   SLOPE_XY_INT_MAX_M:                    1.0       # Limit on the SLOPE_XY_KI integral correction [m].
+  SLOPE_Z_INT_MAX_M:                     0.3       # Limit on the SLOPE_Z_KI integral correction [m].
 
 hold:                                              # HOLD: hover above the pad (all heights are drone-to-pad)
   HOLD_DESCEND_STEP_M:                   0.5       # Setpoint step per control tick when descending [m].

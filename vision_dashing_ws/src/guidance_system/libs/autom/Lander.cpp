@@ -1360,6 +1360,7 @@ bool Lander::setDroneInFront()
     _slopeElapsed = 0.0;
     _slopeIntX    = 0.0;
     _slopeIntY    = 0.0;
+    _slopeIntZ    = 0.0;
     _approachSettleTimer = 0.0;   // consumed — start clean for next time
     return true;
   }
@@ -1484,7 +1485,7 @@ void Lander::hold() {
                 << " rel (" << relX << "," << relY << "," << relZ << ")"
                 << " pad (" << padX << "," << padY << "," << padZ << ")"
                 << " cmd (" << cmdX << "," << cmdY << "," << cmdZ << ")"
-                << " int (" << _slopeIntX << "," << _slopeIntY << ")"
+                << " int (" << _slopeIntX << "," << _slopeIntY << "," << _slopeIntZ << ")"
                 << " padVel (" << _platformVision.getVx() << "," << _platformVision.getVy() << ")"
                 << " state (" << _state.getX() << "," << _state.getY() << "," << _state.getZ() << ")"
                 << std::endl;
@@ -1501,8 +1502,13 @@ void Lander::hold() {
                                  -param.slopeXYIntMax, param.slopeXYIntMax);
       _slopeIntY = common::clamp(_slopeIntY + param.slopeXYKi * (cmdY - _state.getY()) * _dt,
                                  -param.slopeXYIntMax, param.slopeXYIntMax);
+      // Same for Z: the Z command moves down the slope every tick with no velocity
+      // feed-forward, so PX4 trails it by ~speed / MPC_Z_P; this removes that lag.
+      _slopeIntZ = common::clamp(_slopeIntZ + param.slopeZKi * (cmdZ - _state.getZ()) * _dt,
+                                 -param.slopeZIntMax, param.slopeZIntMax);
       cmdX += _slopeIntX;
       cmdY += _slopeIntY;
+      cmdZ += _slopeIntZ;
       _setPoint.setPosition(cmdX, cmdY, cmdZ);
       // XY feed-forward = d(cmd)/dt = pad velocity + d(rel)/dt. rel shrinks
       // linearly from rel0 to 0 over slopeDuration, so d(rel)/dt =
