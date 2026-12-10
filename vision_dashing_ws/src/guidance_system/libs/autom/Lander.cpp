@@ -159,6 +159,7 @@ void Lander::initStateMachine() {
 	_spSeeded    = false;   // re-seed the XY platform-hold filter on (re)init
 	_platformMaxZSeeded = false;   // re-seed the tracked platform peak-Z for a fresh attempt
 	_compTracking = true;   // COMP starts in tracking mode
+	_compHeightI  = 0.0;
 	_landingGo    = false;  // GO/NO-GO window
 	_goLatched    = false;
 	_goLatchTimer = 0.0;
@@ -522,6 +523,7 @@ void Lander::updateSignals() {
 	_holding  = (_NHold > param.centeredFramesRequired && _VisionPose.VisionDataUpdated );
   _lost     = (_NLost > param.offCenterFramesToLosePad || !_VisionPose.VisionDataUpdated );
 
+  if (_actualState != AbstractLandState::states::COMP) _compHeightI = 0.0;   // fresh on every COMP entry
   if(_actualState == AbstractLandState::states::COMP)
     _centered = _horizontaErr < tau_comp_cone && _VisionPose.VisionDataUpdated;
   else
@@ -1737,9 +1739,21 @@ void Lander::comp() {
   if (gap < effectiveMinDist)    _compTracking = false;   // too close — back off
   if (gap > effectiveResumeDist) _compTracking = true;    // safe again — track
 
+  // Downward-only integral: builds up only while the drone stays ABOVE the target in
+  // position mode, so a steady offset (e.g. PX4 not following the relative command)
+  // still gets closed. Reset at once when the gap reaches the target, the pad rises
+  // (velocity matching), back-off starts or COMP is (re)entered, so it never slows
+  // the reaction to a rising pad.
+  if (_compTracking && !_compVelMatching && gap > targetDist) {
+    _compHeightI = std::min(_compHeightI + param.compHeightIGain * (gap - targetDist) * _dt,
+                            param.compHeightIMax);
+  } else {
+    _compHeightI = 0.0;
+  }
+
   double new_z;
   if (_compTracking) {
-    new_z = _state.getZ() + param.compHeightPGain * (targetDist - gap);
+    new_z = _state.getZ() + param.compHeightPGain * (targetDist - gap) - _compHeightI;
     // NaN (not 0) = Z not velocity-commanded: PX4 tracks the position only.
     // Passes through unchanged: Lander::run() resets Vz each tick, the
     // geofence skips NaN, bridge_node forwards it as NaN.
@@ -1769,6 +1783,7 @@ void Lander::comp() {
                 << " (base " << param.compHeightBase << " +heaveUpMax " << _heaveUpMax
                 << " capped@" << param.compHeightCap << ")"
                 << " minDist " << effectiveMinDist << " resumeDist " << effectiveResumeDist
+                << " I " << _compHeightI
                 << " tracking " << _compTracking
                 << " mode " << (_compTracking ? (_compVelMatching ? "VEL" : "POS") : "BACKOFF")
                 << " vff " << (_seaState.heaveValid ? _seaState.heaveVelPredComp : 0.0)

@@ -425,6 +425,10 @@ public:
     int initWaitTicks;
     double holdDescendAllowedMaxXYSpeed;
     double compHeightPGain;
+    // Downward-only integral on the COMP height error (gap above target), reset as soon as the
+    // gap reaches the target, the pad rises (velocity matching), back-off starts or COMP is left.
+    double compHeightIGain;   // [1/s]
+    double compHeightIMax;    // [m] cap on the extra downward command
     double landDisarmResendInterval;
     double landDisarmResendFor;
     double touchAccelClip;
