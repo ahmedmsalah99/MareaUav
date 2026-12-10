@@ -434,7 +434,8 @@ void Lander::updateSignals() {
 	double dz;
 
 
-	switchSensor = (fabs( _VisionPose.getZ() ) > param.sensorSwitchHeight); 
+	// SENSOR_SWITCH_HEIGHT_M is the sonar's max reading; the camera height is centre-to-pad, so add the sonar offset.
+	switchSensor = (fabs( _VisionPose.getZ() ) > param.sensorSwitchHeight + param.sonarToDroneCenterZ);
   //above half meters use vision system for altitude value
   //otherwise, ultrasonic sensors.
 
@@ -451,7 +452,7 @@ void Lander::updateSignals() {
   if (!switchSensor && !sonarOk) {
     static int fallbackLog = 0;
     if ((fallbackLog++ % 50) == 0)
-      std::cout << "[SENSOR] sonar invalid/stale below " << param.sensorSwitchHeight
+      std::cout << "[SENSOR] sonar invalid/stale below " << param.sensorSwitchHeight + param.sonarToDroneCenterZ
                 << " m: using the camera height" << std::endl;
   }
   if( switchSensor || !sonarOk )
