@@ -44,7 +44,7 @@ hold:                                              # HOLD: hover above the pad (
 comp:                                              # COMP: follow the heaving pad at close range
   # Heave margin: the peak UPWARD pad speed over the last COMP_HEAVE_PEAK_WINDOW_S seconds, times the control-loop dt, added to the COMP height
   # and to the GO height gate, so both grow in rough seas. Each sum is then capped.
-  COMP_HEIGHT_BASE_M:                    0.16      # Gear-to-pad clearance kept in COMP in a calm sea [m] (+ LANDING_GEAR_BELOW_CENTER_M internally).
+  COMP_HEIGHT_BASE_M:                    0.17      # Gear-to-pad clearance kept in COMP in a calm sea [m] (+ LANDING_GEAR_BELOW_CENTER_M internally).
   COMP_HEAVE_PEAK_WINDOW_S:              7.5       # Window for the heave margin's peak upward speed [s].
   COMP_HEIGHT_CAP_M:                     0.7       # COMP height = min(base + heave margin, this) [m]. Above it nothing else happens: the drone just holds at the cap. Gear clearance (+ gear internally).
   COMP_BACKOFF_BELOW_M:                  0.1       # Gear closer to the pad than this: stop following and back off upwards [m] (+ gear internally).
