@@ -398,9 +398,6 @@ private:
     // (ascending) because the gap dropped below compBackoffBelow.
     bool   _compTracking = true;
 
-    // COMP downward-only height integral [m], see param.compHeightIGain.
-    double _compHeightI = 0.0;
-
     // Landing GO/NO-GO window (computed each tick in updateSignals()).
     bool   _landingGo   = false;   // latched GO signal
     bool   _goLatched   = false;   // internal latch state
