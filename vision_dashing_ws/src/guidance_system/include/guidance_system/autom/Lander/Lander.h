@@ -760,6 +760,8 @@ private:
     double _slopeIntX = 0.0;
     double _slopeIntY = 0.0;
     double _slopeIntZ = 0.0;
+    // After the slope: HOLD keeps tracking pad + holdHeight with _slopeIntZ.
+    bool   _holdZIntActive = false;
 
     /**
      * @brief Logic and signals helpers
