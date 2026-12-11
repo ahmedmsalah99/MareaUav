@@ -1524,6 +1524,14 @@ void Lander::hold() {
         // setDroneInFront()'s `ready` block re-captures point0/elapsed fresh.
         std::cout << "disabling slope" << std::endl;
         _slopeActive = false;
+        // Hand HOLD the nominal height (pad + holdHeight), not the slope's
+        // lag-compensated one: HOLD keeps this setpoint, and the Z integral
+        // (built up against the moving slope command, e.g. -0.13 m) would
+        // otherwise leave it holding below its band (asceUnderMargin, ASCE/HOLD
+        // flapping).
+        _setPoint.setZ(cmdZ - _slopeIntZ);
+        _slopeIntZ = 0.0;
+        clampZSP();
       }
     }
     _setPoint.setType(MavState::POSITION);
