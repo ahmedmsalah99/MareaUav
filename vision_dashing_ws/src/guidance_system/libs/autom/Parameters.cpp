@@ -530,8 +530,6 @@ const std::set<std::string>& Parameters::perModeKeys() {
         "HOLD_COMP_BELOW_M",
         "COMP_HEIGHT_P_GAIN",
         "COMP_LEAD_TIME_S",
-        "PAD_YAW_FILTER_TAU_S",
-        "PAD_YAW_JUMP_REJECT_RAD",
         "SIMPLE_LAND_XY_GAIN",
         "SIMPLE_LAND_DESC_SPEED_MAX_ABOVE_M",
     };
@@ -701,6 +699,8 @@ const std::vector<std::string>& Parameters::allKeys() {
         "XY_DIRECT_FILTER_ALPHA",
         "XY_DIRECT_MAX_SPEED_MPS",
         "COMP_LEAD_TIME_S",
+        "PAD_YAW_FILTER_TAU_S",
+        "PAD_YAW_JUMP_REJECT_RAD",
         "HOLD_HEIGHT_M",
         "HOLD_COMP_BELOW_M",
         "HOLD_DESCEND_ABOVE_M",
