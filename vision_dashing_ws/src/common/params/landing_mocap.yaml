@@ -54,7 +54,7 @@ height_sensors:                                    # HEIGHT SENSORS
 
 init:                                              # INIT: fly to the START POINT
   # The start point is behind the pad and above it; the SLOPE then glides from it to HOLD_HEIGHT_M above the pad.
-  INIT_START_POINT_XY_DIST_M:            0.9       # Horizontal distance of the start point from the pad centre [m]. NOTE: the start point's height is (highest pad height seen) + HOLD_HEIGHT_M + this same value, giving a 45-degree slope. MOCAP: start point height = pad + HOLD_HEIGHT_M (0.7) + 0.9 = 1.8 m (pad top 0.2). The start point is along the pad forward direction (+x, pad yaw 1.57): pad (0, -1.5) -> (0.9, -1.5), 0.24 m from the east wall (setpoint margin 0.2); larger hits the wall. Mission move point in list_mocap.txt = this start point. (sim: 2.5)
+  INIT_START_POINT_XY_DIST_M:            0.9       # Horizontal distance of the start point from the pad centre [m]. NOTE: the start point's height is (highest pad height seen) + HOLD_HEIGHT_M + this same value, giving a 45-degree slope. MOCAP: start point height = pad + HOLD_HEIGHT_M (0.7) + 0.9 = 1.8 m (pad top 0.2). The start point is along the pad forward direction (+y, pad yaw ~0): pad (0, -1.5) -> (0, -0.6). Mission move point in list_mocap.txt = this start point. (sim: 2.5)
   INIT_START_POINT_XY_TOL_M:             0.2       # Drone counts as AT the start point when its X and Y errors to it are each under this [m]. (sim: 0.5)
   INIT_START_POINT_Z_TOL_M:              0.2       # Same, for height [m]. (sim: 0.5)
 
