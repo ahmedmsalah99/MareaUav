@@ -159,6 +159,7 @@ void Lander::initStateMachine() {
 	_spSeeded    = false;   // re-seed the XY platform-hold filter on (re)init
 	_platformMaxZSeeded = false;   // re-seed the tracked platform peak-Z for a fresh attempt
 	_compTracking = true;   // COMP starts in tracking mode
+	_holdZIntActive = false;
 	_landingGo    = false;  // GO/NO-GO window
 	_goLatched    = false;
 	_goLatchTimer = 0.0;
@@ -1359,6 +1360,7 @@ bool Lander::setDroneInFront()
     _slopeIntX    = 0.0;
     _slopeIntY    = 0.0;
     _slopeIntZ    = 0.0;
+    _holdZIntActive = false;
     _approachSettleTimer = 0.0;   // consumed — start clean for next time
     return true;
   }
@@ -1524,17 +1526,30 @@ void Lander::hold() {
         // setDroneInFront()'s `ready` block re-captures point0/elapsed fresh.
         std::cout << "disabling slope" << std::endl;
         _slopeActive = false;
-        // Hand HOLD its target point, pad + holdHeight, not the slope's
-        // lag-compensated command: HOLD keeps this setpoint, and the Z integral
-        // (built up against the moving slope command, e.g. -0.13 m) would
-        // otherwise leave it holding below its band (asceUnderMargin, ASCE/HOLD
-        // flapping).
-        _setPoint.setZ(padZ + param.holdHeight);
-        _slopeIntZ = 0.0;
-        clampZSP();
+        // Keep the Z integral running in HOLD (below): it holds the steady
+        // offset PX4 needs, so dropping it makes the drone climb back ~0.1 m,
+        // and freezing it lets the descent overshoot below HOLD's band.
+        _holdZIntActive = true;
       }
     }
     _setPoint.setType(MavState::POSITION);
+  }
+
+  // After the slope, HOLD keeps tracking pad + holdHeight with the same Z
+  // integral, continuing from where the slope left it (no step, no overshoot).
+  // Ends as soon as the state machine leaves HOLD (COMP, DESC, ASCE, ...).
+  if (!_slopeActive && _holdZIntActive) {
+    if (_actualState != AbstractLandState::states::HOLD) {
+      _holdZIntActive = false;
+      _slopeIntZ = 0.0;
+    } else {
+      const double targetZ = _platformVision.getZ() + param.holdHeight;
+      _slopeIntZ = common::clamp(_slopeIntZ + param.slopeZKi * (targetZ - _state.getZ()) * _dt,
+                                 -param.slopeZIntMax, param.slopeZIntMax);
+      _setPoint.setZ(targetZ + _slopeIntZ);
+      _setPoint.setVz(NAN);
+      clampZSP();
+    }
   }
 
   // XY is driven directly by the slope's own time-parameterized command
