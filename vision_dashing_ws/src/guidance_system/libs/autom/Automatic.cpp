@@ -135,23 +135,18 @@ void Automatic::executeCommand() {
     _comm.setVx(NAN);
     _comm.setVy(NAN);
     this->_actualCommand->execute();
-    if (_takeoffCmd) {
-        double x, y, z;
-        if (_takeoffCmd->groundPoint(x, y, z)) {
-            const bool first = !_takeoffSet;
-            const bool moved = std::hypot(x - _takeoffX, y - _takeoffY) > 0.05;   // print only real changes
-            _takeoffX = x; _takeoffY = y; _takeoffZ = z;
-            _takeoffSet = true;
-            if (first || moved) {
-                std::cout << "Take-off point: (" << x << ", " << y << ", " << z << ")" << std::endl;
-                const Parameters& f = _fenceParams;
-                if (f.geofenceEnable && !f.geofence.contains(x, y))
-                    std::cout << "[GEOFENCE] WARNING: take-off point (" << x << ", " << y
-                              << ") is OUTSIDE the geofence (lab boundary - " << f.geofenceMargin
-                              << " m): setpoints will be clamped, and an abort will land inside the fence instead."
-                              << std::endl;
-            }
-        }
+    // Abort's take-off point: set once, when the TakeOff command locks x/y at lift-off.
+    double x, y, z;
+    if (_takeoffCmd && !_takeoffSet && _takeoffCmd->groundPoint(x, y, z)) {
+        _takeoffX = x; _takeoffY = y; _takeoffZ = z;
+        _takeoffSet = true;
+        std::cout << "Take-off point: (" << x << ", " << y << ", " << z << ")" << std::endl;
+        const Parameters& f = _fenceParams;
+        if (f.geofenceEnable && !f.geofence.contains(x, y))
+            std::cout << "[GEOFENCE] WARNING: take-off point (" << x << ", " << y
+                      << ") is OUTSIDE the geofence (lab boundary - " << f.geofenceMargin
+                      << " m): setpoints will be clamped, and an abort will land inside the fence instead."
+                      << std::endl;
     }
     applyGeofence();
 }

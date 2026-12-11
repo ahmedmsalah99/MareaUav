@@ -88,10 +88,9 @@ public:
     TakeOff(MavState *_state, MavState *_comm,exec::task *_actualTask) :
             Command(_state, _comm, _actualTask){}
 
-    /** Where the drone left the ground: x/y and the lowest z seen, frozen at lift-off.
-     *  False until a position has been seen (the task can start before the first one). */
+    /** Where the drone left the ground, once it has lifted off (x/y locked). */
     bool groundPoint(double& x, double& y, double& z) const {
-        if (!std::isfinite(_zGround)) return false;
+        if (!_xyLocked) return false;
         x = _xin; y = _yin; z = _zGround;
         return true;
     }
