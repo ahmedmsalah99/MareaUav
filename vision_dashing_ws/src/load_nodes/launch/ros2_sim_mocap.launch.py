@@ -7,7 +7,8 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 
 from launch_ros.actions import Node, PushRosNamespace
 from ament_index_python.packages import get_package_share_directory
-from launch.actions import SetEnvironmentVariable
+from launch.actions import SetEnvironmentVariable, DeclareLaunchArgument
+from launch.substitutions import LaunchConfiguration
 
 
 # Mocap in sim (M2M_MODE=3): Gazebo flown as in the mocap lab.
@@ -76,7 +77,7 @@ def generate_launch_description():
         package='guidance_system',
         executable='executioner_node',
         output='screen',
-        parameters=[{'mission_list': 'list_mocap.txt'}],
+        parameters=[{'mission_list': LaunchConfiguration('mission_list')}],
     )
 
     autom_node = Node(
@@ -191,7 +192,10 @@ def generate_launch_description():
 
     # Every node runs in the 'splash' namespace (avoids clashes with other drones in the lab);
     # PX4's DDS topics are under /splash too (PX4_UXRCE_DDS_NS / extras.txt).
-    return LaunchDescription([GroupAction([PushRosNamespace('splash'),
+    return LaunchDescription([
+        DeclareLaunchArgument('mission_list', default_value='list_mocap.txt',
+                              description='Mission file in common/lists (e.g. list_mocap_home.txt)'),
+        GroupAction([PushRosNamespace('splash'),
         SetEnvironmentVariable(
 			name='M2M_MODE',
 			value='3'
