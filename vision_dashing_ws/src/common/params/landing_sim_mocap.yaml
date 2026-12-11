@@ -48,29 +48,29 @@ height_sensors:                                    # HEIGHT SENSORS
   # Vertical distance from each height sensor to the drone's centre (reference point) [m], positive when the sensor is BELOW the centre.
   # Used to turn the sensor's reading into the drone-centre-to-pad height.
   # Camera and sonar must be measured to the SAME point, or the height jumps when the Lander switches between them.
-  CAMERA_TO_DRONE_CENTER_Z_M:            0.075     # Camera [m]: 7.5 cm below the centre, as the real drone (iris.sdf.jinja camera_link).
-  SONAR_TO_DRONE_CENTER_Z_M:             0.075     # Sonar [m]: 7.5 cm below the centre, as the real drone (iris.sdf.jinja sonar_link).
+  SONAR_TO_DRONE_CENTER_Z_M:             0.115     # Sonar [m]: 11.5 cm below the centre, as the real drone (iris.sdf.jinja sonar_link).
   LANDING_GEAR_BELOW_CENTER_M:           0.165     # Drone centre to the bottom of the landing gear [m] (sim iris: legs in iris.sdf.jinja, feet 0.165 m below the centre, as the real drone's longer legs). Added to the COMP/GO clearances in landing_common.yaml.
-  SENSOR_SWITCH_HEIGHT_M:                0.38      # Above this camera-measured height the height comes from the camera, below it from the sonar [m]. Same as the real drone (sonar limited to the real 0.21-0.38 m in ultrasonic_sim.yaml).
+  SENSOR_SWITCH_HEIGHT_M:                0.38      # Sonar max reliable reading [m] (= ultrasonic max_range_m). The sonar is used while valid below this + SONAR_TO_DRONE_CENTER_Z_M (camera height, centre to pad); otherwise the camera.
 
 init:                                              # INIT: fly to the START POINT
   # The start point is behind the pad and above it; the SLOPE then glides from it to HOLD_HEIGHT_M above the pad.
-  INIT_START_POINT_XY_DIST_M:            0.8       # Horizontal distance of the start point from the pad centre [m]. NOTE: the start point's height is (highest pad height seen) + HOLD_HEIGHT_M + this same value, giving a 45-degree slope. MOCAP: start point height = pad + HOLD_HEIGHT_M (1.0) + 0.8 = 1.8 m, under the 4.0 m geofence ceiling; 0.8 m from the pad fits the room. (sim: 2.5)
+  INIT_START_POINT_XY_DIST_M:            0.9       # Horizontal distance of the start point from the pad centre [m]. NOTE: the start point's height is (highest pad height seen) + HOLD_HEIGHT_M + this same value, giving a 45-degree slope. MOCAP: start point height = pad + HOLD_HEIGHT_M (0.7) + 0.9 = 1.8 m (pad top 0.2). The start point is along the pad forward direction (+y, pad yaw ~0): pad (0, -1.5) -> (0, -0.6). Mission move point in list_mocap.txt = this start point. (sim: 2.5)
   INIT_START_POINT_XY_TOL_M:             0.2       # Drone counts as AT the start point when its X and Y errors to it are each under this [m]. (sim: 0.5)
   INIT_START_POINT_Z_TOL_M:              0.2       # Same, for height [m]. (sim: 0.5)
 
 slope:                                             # SLOPE: timed glide from the start point down to HOLD_HEIGHT_M above the pad
   SLOPE_XY_KI:                           0.3       # Integral gain removing the drone's trailing lag behind the moving target [1/s]. 0 = off.
+  SLOPE_Z_KI:                            0.5       # Same for Z: integral removing the drone's lag behind the descending slope command [1/s]. 0 = off.
 
 hold:                                              # HOLD: hover above the pad (all heights are drone-to-pad)
-  HOLD_HEIGHT_M:                         1.0       # Target hover height [m]; the slope ends here. MOCAP: kept above SENSOR_SWITCH_HEIGHT_M (0.38) so HOLD does not sit on the camera/sonar handover. (sim: 1.5)
-  HOLD_DESCEND_ABOVE_M:                  1.2       # Higher than this: step down [m]. (sim: 1.8)
-  HOLD_COMP_BELOW_M:                     0.9       # Lower than this: COMP may start [m]. Between the two: just hold. (sim: 1.2)
+  HOLD_HEIGHT_M:                         0.7       # Target hover height [m]; the slope ends here. MOCAP: kept above the sensor switch (0.38 + sonar offset) so HOLD does not sit on the camera/sonar handover. (sim: 1.5)
+  HOLD_DESCEND_ABOVE_M:                  0.9       # Higher than this: step down [m]. (sim: 1.8)
+  HOLD_COMP_BELOW_M:                     0.6       # Lower than this: COMP may start [m]. Between the two: just hold. (sim: 1.2)
 
 abort:                                             # ABORT: give up if COMP is not reached, return to the take-off point and land there
   # Runs once the slope has finished and HOLD is waiting for COMP (calm-sea checks, catamaran data, centring).
   HOLD_TO_COMP_TIMEOUT_S:                10        # If COMP is not entered within this long in HOLD, abort [s]. Not reset by flickering checks; reset on entering COMP and in INIT.
-  ABORT_ALTITUDE_M:                      2.5       # Abort: climb to this world altitude, fly to the take-off point at it, then land with the simple-landing descent [m].
+  ABORT_ALTITUDE_M:                      1.8       # Abort: climb to this world altitude, fly to the take-off point at it, then land with the simple-landing descent [m].
 
 sea_calm:                                          # CALM-SEA GATE: the sea must be calm before COMP starts
   SEA_CALM_ROLL_MAX_RAD:                 0.1       # Largest deck roll [rad]. MOCAP: ~6 deg; a still pad tilted more than this blocks COMP, which tests the abort. (sim: 0.7)
@@ -81,7 +81,7 @@ sea_calm:                                          # CALM-SEA GATE: the sea must
   SEA_CALM_HOLD_S:                       5.0       # All of the above must hold without a break this long [s].
 
 comp:                                              # COMP: follow the heaving pad at close range
-  # Heave margin: the peak UPWARD pad speed over the last COMP_HEAVE_PEAK_WINDOW_S seconds, added (as metres) to the COMP height
+  # Heave margin: the peak UPWARD pad speed over the last COMP_HEAVE_PEAK_WINDOW_S seconds, times the control-loop dt, added to the COMP height
   # and to the GO height gate, so both grow in rough seas. Each sum is then capped.
   COMP_LEAD_TIME_S:                      0.1       # How far ahead the heave prediction is used [s]; should match the heave estimator's prediction horizon.
   COMP_HEIGHT_P_GAIN:                    3.0       # COMP height command = drone Z + gain * (wanted COMP height - current gap).

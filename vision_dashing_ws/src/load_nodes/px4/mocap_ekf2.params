@@ -14,7 +14,7 @@ param set EKF2_MAG_TYPE 5        # no magnetometer fusion: heading comes from mo
 param set EKF2_EV_NOISE_MD 1     # use the noise parameters below: the lab's mocap_px4_bridge sends no variances
 param set EKF2_EVP_NOISE 0.02    # [m] mocap position noise (OptiTrack: millimetres; 2 cm leaves margin)
 param set EKF2_EVA_NOISE 0.05    # [rad] mocap attitude noise
-param set EKF2_EV_DELAY 10       # [ms] mocap-to-PX4 delay, best guess: mocap processing + ROS 2/uXRCE-DDS transport (a few ms in sim, ~5-20 ms in the lab over Wi-Fi). Tune in the lab from the EKF2 innovation logs.
+param set EKF2_EV_DELAY 100      # [ms] age of the mocap samples at PX4. 100 in the mocap sim (10 gave a biased EKF velocity: the drone drifted ~30 cm in COMP) and on the real lab link. Re-measure with `listener vehicle_visual_odometry` if the chain changes.
 param set COM_ARM_WO_GPS 1       # allow arming without a GPS fix
 
 # Offboard / onboard-computer failsafes

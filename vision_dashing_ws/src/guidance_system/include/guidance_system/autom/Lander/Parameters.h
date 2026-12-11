@@ -168,6 +168,8 @@ public:
     // differentiating anything; reset at every slope start. 0 disables it.
     double slopeXYKi;
     double slopeXYIntMax;
+    double slopeZKi;        // [1/s] slope Z tracking integral (same idea as slopeXYKi)
+    double slopeZIntMax;    // [m]   its clamp
 
     // Descent velocity (m per tick) applied in desc()
     double holdDescendStep;
@@ -335,6 +337,12 @@ public:
     // boat's bow. Calibrate in sim from the [PLATYAW] log (est vs truthConv).
     double padEstYawOffset;
 
+    // Pad yaw filter: time constant [s] of the low-pass on the tag yaw, and
+    // the largest jump [rad] from the filtered value a single frame may make
+    // (bigger ones are ignored as noise; a run of them reseeds the filter).
+    double padYawFilterTau;
+    double padYawJumpReject;
+
     // Clamp [m/s] on the magnitude of that estimate -- anything above a
     // plausible boat speed is treated as vision noise.
     double padEstVelMax;
@@ -356,7 +364,6 @@ public:
     // NOTE the camera and sonar values must be referenced to the SAME plane, or
     // downDist steps at the switchSensor handover — which shows up as a jump in
     // both the landing height gate and comp()'s tracking error.
-    double cameraToDroneCenterZ;
     double sonarToDroneCenterZ;
     // LANDING_GEAR_BELOW_CENTER_M: drone centre to the bottom of the landing gear.
     // Added at load to the near-pad thresholds (COMP_HEIGHT_BASE/CAP, COMP_BACKOFF_BELOW,
@@ -409,7 +416,6 @@ public:
 
 
     // ── Values moved out of the code (see landing_*.yaml for meaning) ──
-    double goForceIfSonarBelow;
     double simpleLandFinalHeight;
     double holdToCompTimeout;
     double abortAltitude;

@@ -51,6 +51,8 @@ Parameters::Parameters() {
     slopeDuration        = 8.0;
     slopeXYKi              = 0.3;
     slopeXYIntMax          = 1.0;
+    slopeZKi               = 0.5;
+    slopeZIntMax           = 0.3;
     goRollMax      = 0.20;
     goPitchMax     = 0.20;
     goRollRateMax  = 0.10;
@@ -63,7 +65,6 @@ Parameters::Parameters() {
     padEstVelFilterTau   = 8.0;
     padEstVelMax   = 1.0;
     padEstYawOffset  = 0.0;
-    cameraToDroneCenterZ = 0.0;
     sonarToDroneCenterZ = 0.082;
     touchAccelMatchTol    = 1.0;
     touchXYSpeedMax        = 1.0;
@@ -72,7 +73,6 @@ Parameters::Parameters() {
     touchImpactWindow = 0.5;
     touchConfirmHold      = 0.3;
     logPredLookback     = 0.5;
-    goForceIfSonarBelow = 0.2;
     simpleLandFinalHeight = 0.25;
     holdToCompTimeout = 60.0;
     abortAltitude = 6.0;
@@ -306,6 +306,10 @@ bool Parameters::setKey(const std::string& param, double value) {
             else if( !param.compare("SLOPE_DURATION_S") )
                 slopeDuration = value;
 
+            else if( !param.compare("SLOPE_Z_KI") )
+                slopeZKi = value;
+            else if( !param.compare("SLOPE_Z_INT_MAX_M") )
+                slopeZIntMax = value;
             else if( !param.compare("SLOPE_XY_KI") )
                 slopeXYKi = value;
 
@@ -340,8 +344,6 @@ bool Parameters::setKey(const std::string& param, double value) {
             else if( !param.compare("SIMPLE_LAND_FINAL_HEIGHT_M") )
                 simpleLandFinalHeight = value;
 
-            else if( !param.compare("GO_FORCE_IF_SONAR_BELOW_M") )
-                goForceIfSonarBelow = value;
 
             else if( !param.compare("GO_LATCH_S") )
                 goLatch = value;
@@ -367,8 +369,12 @@ bool Parameters::setKey(const std::string& param, double value) {
             else if( !param.compare("PAD_EST_YAW_OFFSET_RAD") )
                 padEstYawOffset = value;
 
-            else if( !param.compare("CAMERA_TO_DRONE_CENTER_Z_M") )
-                cameraToDroneCenterZ = value;
+            else if( !param.compare("PAD_YAW_FILTER_TAU_S") )
+                padYawFilterTau = value;
+
+            else if( !param.compare("PAD_YAW_JUMP_REJECT_RAD") )
+                padYawJumpReject = value;
+
 
             else if( !param.compare("LANDING_GEAR_BELOW_CENTER_M") )
                 landingGearBelowCenter = value;
@@ -470,7 +476,6 @@ const std::set<std::string>& Parameters::perModeKeys() {
         "PAD_EST_VEL_FILTER_TAU_S",
         "PAD_EST_VEL_MAX_MPS",
         "PAD_EST_YAW_OFFSET_RAD",
-        "CAMERA_TO_DRONE_CENTER_Z_M",
         "SONAR_TO_DRONE_CENTER_Z_M",
         "LANDING_GEAR_BELOW_CENTER_M",
         "SENSOR_SWITCH_HEIGHT_M",
@@ -519,6 +524,7 @@ const std::set<std::string>& Parameters::perModeKeys() {
         "INIT_START_POINT_XY_TOL_M",
         "INIT_START_POINT_Z_TOL_M",
         "SLOPE_XY_KI",
+        "SLOPE_Z_KI",
         "HOLD_HEIGHT_M",
         "HOLD_DESCEND_ABOVE_M",
         "HOLD_COMP_BELOW_M",
@@ -693,6 +699,8 @@ const std::vector<std::string>& Parameters::allKeys() {
         "XY_DIRECT_FILTER_ALPHA",
         "XY_DIRECT_MAX_SPEED_MPS",
         "COMP_LEAD_TIME_S",
+        "PAD_YAW_FILTER_TAU_S",
+        "PAD_YAW_JUMP_REJECT_RAD",
         "HOLD_HEIGHT_M",
         "HOLD_COMP_BELOW_M",
         "HOLD_DESCEND_ABOVE_M",
@@ -713,6 +721,8 @@ const std::vector<std::string>& Parameters::allKeys() {
         "SLOPE_DURATION_S",
         "SLOPE_XY_KI",
         "SLOPE_XY_INT_MAX_M",
+        "SLOPE_Z_KI",
+        "SLOPE_Z_INT_MAX_M",
         "GO_ROLL_MAX_RAD",
         "GO_PITCH_MAX_RAD",
         "GO_ROLL_RATE_MAX_RADPS",
@@ -722,7 +732,6 @@ const std::vector<std::string>& Parameters::allKeys() {
         "ABORT_ALTITUDE_M",
         "ABORT_ARRIVED_TOL_M",
         "SIMPLE_LAND_FINAL_HEIGHT_M",
-        "GO_FORCE_IF_SONAR_BELOW_M",
         "GO_LATCH_S",
         "GO_VOTE_WINDOW_S",
         "GO_VOTE_FRACTION",
@@ -731,7 +740,6 @@ const std::vector<std::string>& Parameters::allKeys() {
         "PAD_EST_VEL_FILTER_TAU_S",
         "PAD_EST_VEL_MAX_MPS",
         "PAD_EST_YAW_OFFSET_RAD",
-        "CAMERA_TO_DRONE_CENTER_Z_M",
         "SONAR_TO_DRONE_CENTER_Z_M",
         "LANDING_GEAR_BELOW_CENTER_M",
         "TOUCH_ACCEL_MATCH_TOL_MPS2",

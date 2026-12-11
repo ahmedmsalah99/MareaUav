@@ -33,8 +33,7 @@ Lander::Lander()
 
 	_envSim = common::runModeIsGazebo(common::runModeFromEnv());
 	std::cout << "[OFFSETS] M2M_MODE " << common::runModeName(common::runModeFromEnv())
-	          << " -> camera " << param.cameraToDroneCenterZ
-	          << " sonar "    << param.sonarToDroneCenterZ
+	          << " -> sonar " << param.sonarToDroneCenterZ
 	          << std::endl;
 
 	// std::cout<<"Params: "<<param.altMaxAbovePad<<std::endl;
@@ -139,6 +138,7 @@ void Lander::initStateMachine() {
 	print = 0;
 
   _hovering = false;
+  _padYawSeeded = false;   // the pad yaw filter restarts from the drone heading
 
 	_resetMachine = false;
   //reset variables
@@ -160,6 +160,7 @@ void Lander::initStateMachine() {
 	_spSeeded    = false;   // re-seed the XY platform-hold filter on (re)init
 	_platformMaxZSeeded = false;   // re-seed the tracked platform peak-Z for a fresh attempt
 	_compTracking = true;   // COMP starts in tracking mode
+	_holdZIntActive = false;
 	_landingGo    = false;  // GO/NO-GO window
 	_goLatched    = false;
 	_goLatchTimer = 0.0;
@@ -420,7 +421,7 @@ void Lander::updateSignals() {
     pushPredHistory(_heaveUpSamples, v, _seaState.dt, param.compHeavePeakWindow);
     double peak = 0.0;
     for (auto &s : _heaveUpSamples) peak = std::max(peak, s.second);
-    _heaveUpMax = peak;
+    _heaveUpMax = peak * _dt;   // m/s -> m: how far the pad rises in one control step
   }
 
 	if( _VisionPose.VisionDataUpdated )
@@ -435,13 +436,13 @@ void Lander::updateSignals() {
 	double dz;
 
 
-	switchSensor = (fabs( _VisionPose.getZ() ) > param.sensorSwitchHeight); 
+	// SENSOR_SWITCH_HEIGHT_M is the sonar's max reading; the camera height is centre-to-pad, so add the sonar offset.
+	switchSensor = (fabs( _VisionPose.getZ() ) > param.sensorSwitchHeight + param.sonarToDroneCenterZ);
   //above half meters use vision system for altitude value
   //otherwise, ultrasonic sensors.
 
   // Sensor mounting comes from the per-mode file (landing_<mode>.yaml): the
   // simulated sensors sit at different places than the real ones.
-  const double camOffset   = param.cameraToDroneCenterZ;
   const double sonarOffset = param.sonarToDroneCenterZ;
 
   // dz is negative-down (downDist = -dz), so a positive offset is SUBTRACTED
@@ -453,11 +454,11 @@ void Lander::updateSignals() {
   if (!switchSensor && !sonarOk) {
     static int fallbackLog = 0;
     if ((fallbackLog++ % 50) == 0)
-      std::cout << "[SENSOR] sonar invalid/stale below " << param.sensorSwitchHeight
+      std::cout << "[SENSOR] sonar invalid/stale below " << param.sensorSwitchHeight + param.sonarToDroneCenterZ
                 << " m: using the camera height" << std::endl;
   }
   if( switchSensor || !sonarOk )
-		dz = _VisionPose.getZ() - camOffset;
+		dz = _VisionPose.getZ();   // AprilTag already gives the pad relative to the drone centre (camera_mount)
 	else
 		dz = -(_UltraInfo.getZ() + sonarOffset);
 
@@ -469,11 +470,11 @@ void Lander::updateSignals() {
     // into comp()'s tracking error at the worst possible moment.
     static int sensorLogTick = 0;
     if ((sensorLogTick++ % 25) == 0) {
-      const double visionDist = -_VisionPose.getZ() + camOffset;
+      const double visionDist = -_VisionPose.getZ();
       const double sonarDist  =  _UltraInfo.getZ()  + sonarOffset;
       // std::cout << "[SENSOR] switchSensor " << switchSensor
       //           << " | visionRaw " << -_VisionPose.getZ()
-      //           << " +off " << camOffset << " = " << visionDist
+      //           << " = " << visionDist
       //           << " | sonarRaw " << _UltraInfo.getZ()
       //           << " +off " << sonarOffset << " = " << sonarDist
       //           << " | handoverStep " << (sonarDist - visionDist)
@@ -584,12 +585,7 @@ void Lander::updateSignals() {
     for (auto &s : _goVoteHistory) if (s.second) voteCount++;
     double voteFraction = _goVoteHistory.empty() ? 0.0
                          : static_cast<double>(voteCount) / _goVoteHistory.size();
-    // Override: a fresh, valid sonar reading this close to the pad forces GO
-    // (the drone is effectively already down). Requires real sonar data --
-    // a missing/stale sonar reads Z = 0 and must NOT force GO.
-    const bool sonarSaysDown = _UltraInfo.UltrasonicDataUpdated && _UltraInfo.IsValid
-                               && std::abs(_UltraInfo.getZ()) < param.goForceIfSonarBelow;
-    bool votedGo = voteFraction >= param.goVoteFraction || sonarSaysDown;
+    bool votedGo = voteFraction >= param.goVoteFraction;
 
     _goLatchTimer += _seaState.dt;
     if (votedGo != _goLatched && _goLatchTimer >= param.goLatch) {
@@ -1167,6 +1163,7 @@ void Lander::updatePlatformVision() {
       std::cout << "[PLATYAW] est " << platYaw
                 << " (raw " << _VisionPose.getYawFromQuat() << " + offset " << param.padEstYawOffset << ")"
                 << " truthConv " << truthConv << " truthRaw " << truthYaw
+                << " filt " << _padYawFilt
                 << " droneYaw " << _state.getYawFromQuat() << std::endl;
     }
   }
@@ -1176,7 +1173,31 @@ void Lander::updatePlatformVision() {
   _platformVision.setZ(pz);
   _platformVision.setVx(_platVisFiltVx);
   _platformVision.setVy(_platVisFiltVy);
-  _platformVision.setYaw(platYaw);
+  // Low-pass the tag yaw (it is noisy when the tag is far or seen at an
+  // angle, and the drone's yaw setpoint follows it directly in INIT).
+  // Seeded from the drone's own heading so the first frame cannot turn it;
+  // updated only on new frames; single frames that jump too far are ignored.
+  if (!_padYawSeeded) {
+    _padYawFilt = _state.getYawFromQuat();
+    _padYawSeeded = true;
+    _padYawRejectRun = 0;
+  }
+  if (visionOk) {
+    double err = platYaw - _padYawFilt;
+    while (err >   PI) err -= 2.0 * PI;
+    while (err <= -PI) err += 2.0 * PI;
+    if (fabs(err) > param.padYawJumpReject && ++_padYawRejectRun < 10) {
+      // ignored as a jump
+    } else {
+      if (_padYawRejectRun >= 10) err = 0.0, _padYawFilt = platYaw; // persistent: real heading
+      _padYawRejectRun = 0;
+      const double k = (param.padYawFilterTau > 0.0) ? std::min(1.0, _dt / param.padYawFilterTau) : 1.0;
+      _padYawFilt += k * err;
+      while (_padYawFilt >   PI) _padYawFilt -= 2.0 * PI;
+      while (_padYawFilt <= -PI) _padYawFilt += 2.0 * PI;
+    }
+  }
+  _platformVision.setYaw(_padYawFilt);
   _platformVision.IsValid = visionOk;
 
   // Track the highest platform Z observed this landing attempt -- used by
@@ -1364,6 +1385,8 @@ bool Lander::setDroneInFront()
     _slopeElapsed = 0.0;
     _slopeIntX    = 0.0;
     _slopeIntY    = 0.0;
+    _slopeIntZ    = 0.0;
+    _holdZIntActive = false;
     _approachSettleTimer = 0.0;   // consumed — start clean for next time
     return true;
   }
@@ -1488,7 +1511,7 @@ void Lander::hold() {
                 << " rel (" << relX << "," << relY << "," << relZ << ")"
                 << " pad (" << padX << "," << padY << "," << padZ << ")"
                 << " cmd (" << cmdX << "," << cmdY << "," << cmdZ << ")"
-                << " int (" << _slopeIntX << "," << _slopeIntY << ")"
+                << " int (" << _slopeIntX << "," << _slopeIntY << "," << _slopeIntZ << ")"
                 << " padVel (" << _platformVision.getVx() << "," << _platformVision.getVy() << ")"
                 << " state (" << _state.getX() << "," << _state.getY() << "," << _state.getZ() << ")"
                 << std::endl;
@@ -1505,8 +1528,13 @@ void Lander::hold() {
                                  -param.slopeXYIntMax, param.slopeXYIntMax);
       _slopeIntY = common::clamp(_slopeIntY + param.slopeXYKi * (cmdY - _state.getY()) * _dt,
                                  -param.slopeXYIntMax, param.slopeXYIntMax);
+      // Same for Z: the Z command moves down the slope every tick with no velocity
+      // feed-forward, so PX4 trails it by ~speed / MPC_Z_P; this removes that lag.
+      _slopeIntZ = common::clamp(_slopeIntZ + param.slopeZKi * (cmdZ - _state.getZ()) * _dt,
+                                 -param.slopeZIntMax, param.slopeZIntMax);
       cmdX += _slopeIntX;
       cmdY += _slopeIntY;
+      cmdZ += _slopeIntZ;
       _setPoint.setPosition(cmdX, cmdY, cmdZ);
       // XY feed-forward = d(cmd)/dt = pad velocity + d(rel)/dt. rel shrinks
       // linearly from rel0 to 0 over slopeDuration, so d(rel)/dt =
@@ -1524,9 +1552,30 @@ void Lander::hold() {
         // setDroneInFront()'s `ready` block re-captures point0/elapsed fresh.
         std::cout << "disabling slope" << std::endl;
         _slopeActive = false;
+        // Keep the Z integral running in HOLD (below): it holds the steady
+        // offset PX4 needs, so dropping it makes the drone climb back ~0.1 m,
+        // and freezing it lets the descent overshoot below HOLD's band.
+        _holdZIntActive = true;
       }
     }
     _setPoint.setType(MavState::POSITION);
+  }
+
+  // After the slope, HOLD keeps tracking pad + holdHeight with the same Z
+  // integral, continuing from where the slope left it (no step, no overshoot).
+  // Ends as soon as the state machine leaves HOLD (COMP, DESC, ASCE, ...).
+  if (!_slopeActive && _holdZIntActive) {
+    if (_actualState != AbstractLandState::states::HOLD) {
+      _holdZIntActive = false;
+      _slopeIntZ = 0.0;
+    } else {
+      const double targetZ = _platformVision.getZ() + param.holdHeight;
+      _slopeIntZ = common::clamp(_slopeIntZ + param.slopeZKi * (targetZ - _state.getZ()) * _dt,
+                                 -param.slopeZIntMax, param.slopeZIntMax);
+      _setPoint.setZ(targetZ + _slopeIntZ);
+      _setPoint.setVz(NAN);
+      clampZSP();
+    }
   }
 
   // XY is driven directly by the slope's own time-parameterized command
@@ -1542,22 +1591,10 @@ void Lander::trackXY() {
 
   const bool visionOk = _VisionPose.IsValid && _VisionPose.VisionDataUpdated;
 
-  // Platform velocity feed-forward — Vdes = K*ep + Vplat, per hold()'s own
-  // doc comment above, which described this law but never actually
-  // implemented the +Vplat term. Without it, either branch below is a pure
-  // reactive law chasing the CURRENT vision offset with no leading term: against
-  // a genuinely drifting platform that's a ramp-tracking problem — the
-  // controller has to sustain a persistent nonzero error just to keep pace,
-  // and if the platform outruns what it can produce, the tracking error
-  // grows without ever converging (the drone stays trailing behind,
-  // "attached to the tail" of the platform, instead of centering on it).
-  // Same fix, and same lead convention (param.compLeadTime), as
-  // setDroneInFront()'s equivalent feed-forward.
-  // GROUND TRUTH — kept commented for reference:
-  // double ffX = visionOk ? _platformState.getVx() * param.compLeadTime : 0.0;
-  // double ffY = visionOk ? _platformState.getVy() * param.compLeadTime : 0.0;
-  double ffX = visionOk ? _platformVision.getVx()  : 0.0;
-  double ffY = visionOk ? _platformVision.getVy() : 0.0;
+  // No platform-velocity feed-forward here: it added the pad's estimated velocity
+  // [m/s] directly to a position [m] with no lead time, and with a still pad the
+  // estimate (vision differences) is only noise. Removed after it was shown to
+  // disturb the alignment in COMP.
 
   // Captured for the diagnostic below (mode 1 only; stays 0 in direct mode).
   double pidOutX = 0.0, pidOutY = 0.0;
@@ -1565,7 +1602,7 @@ void Lander::trackXY() {
   if (param.xyControlMode == 1) {
     // ── XY: PID on the horizontal vision error ─────────────────────────────
     // Drives the drone->platform vision error (_VisionPose.getX()/getY()) to
-    // zero: setpoint = current position + PID(error) + platform velocity lead.
+    // zero: setpoint = current position + PID(error).
     // Reset the integrator whenever vision drops out so it can't wind up
     // while blind.
     _holdPIDX.setDt(_dt);
@@ -1578,8 +1615,8 @@ void Lander::trackXY() {
     } else {
       pidOutX = _holdPIDX.getOutput(0, _VisionPose.getX());
       pidOutY = _holdPIDY.getOutput(0, _VisionPose.getY());
-      double targetX = _state.getX() + pidOutX + ffX;
-      double targetY = _state.getY() + pidOutY + ffY;
+      double targetX = _state.getX() + pidOutX;
+      double targetY = _state.getY() + pidOutY;
       _setPoint.setPosition(targetX, targetY, _setPoint.getZ());
     }
   } else {
@@ -1588,8 +1625,7 @@ void Lander::trackXY() {
     // vision". vision = platform - drone, so platform_world = state + vision. This
     // is an absolute target (no walk), low-pass filtered and rate-limited so the
     // vision delay/jitter can't drive the sinusoidal limit cycle that unity-gain
-    // "state + vision" produced. Led by the platform's own velocity before
-    // filtering, for the same reason as the PID branch above.
+    // "state + vision" produced.
     double sp_x, sp_y;
     if (!visionOk) {
       // No trustworthy vision: freeze XY at the current position and re-seed the
@@ -1598,8 +1634,8 @@ void Lander::trackXY() {
       sp_y = _state.getY();
       _spSeeded = false;
     } else {
-      double plat_x = _state.getX() + _VisionPose.getX() + ffX;
-      double plat_y = _state.getY() + _VisionPose.getY() + ffY;
+      double plat_x = _state.getX() + _VisionPose.getX();
+      double plat_y = _state.getY() + _VisionPose.getY();
 
       if (!_spSeeded) {
         _platFiltX = plat_x;  _platFiltY = plat_y;
@@ -1655,7 +1691,6 @@ void Lander::trackXY() {
       //           << " err (" << _VisionPose.getX() << "," << _VisionPose.getY() << ") |err| " << errNorm
       //           << " state (" << _state.getX() << "," << _state.getY() << ")"
       //           << " platVel (" << _platformVision.getVx() << "," << _platformVision.getVy() << ")"
-      //           << " ff (" << ffX << "," << ffY << ")"
       //           << " pidOut (" << pidOutX << "," << pidOutY << ")"
       //           << " cmd (" << _setPoint.getX() << "," << _setPoint.getY() << ")"
       //           << " cmdOffset (" << (_setPoint.getX() - _state.getX())

@@ -428,6 +428,9 @@ private:
     MavState _platformVision;
 
     double   _platVisFiltVx = 0.0;   // low-passed platform Vx estimate [m/s]
+    double   _padYawFilt     = 0.0;   // low-passed pad yaw [rad] (what the drone aligns to)
+    bool     _padYawSeeded   = false; // false until seeded from the drone heading
+    int      _padYawRejectRun = 0;    // consecutive frames rejected as jumps
     double   _platVisFiltVy = 0.0;
     double   _prevPadX      = 0.0;   // pad world XY at the previous frame
     double   _prevPadY      = 0.0;
@@ -759,6 +762,9 @@ private:
     // Integral of the slope's XY tracking error (slopeXYKi), reset at slope start.
     double _slopeIntX = 0.0;
     double _slopeIntY = 0.0;
+    double _slopeIntZ = 0.0;
+    // After the slope: HOLD keeps tracking pad + holdHeight with _slopeIntZ.
+    bool   _holdZIntActive = false;
 
     /**
      * @brief Logic and signals helpers

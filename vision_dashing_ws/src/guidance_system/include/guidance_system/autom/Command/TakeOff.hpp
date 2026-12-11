@@ -8,6 +8,9 @@
 #include "Command.hpp"
 #include "common/conversions.h"
 
+#include <algorithm>
+#include <limits>
+
 /** @ingroup Automatic
  * @brief Derived class of the Command class.
  * @details Such class implements the TakeOff Action.
@@ -36,6 +39,14 @@ private:
 
     double _yawin;
 
+    // x/y/yaw follow the drone while it is still on the ground and freeze once it is
+    // kLiftOffM above the lowest height seen: the task can arrive at start-up, before
+    // any drone position (then (0,0)) or before arming, so the first tick is not a
+    // safe moment to take the hold point.
+    static constexpr double kLiftOffM = 0.10;
+    bool   _xyLocked = false;
+    double _zGround  = std::numeric_limits<double>::infinity();
+
     /**
      * @brief Such method is called inside execute function
      * @details It sends the command for the motor with the actual x and y position, yaw angle
@@ -45,10 +56,16 @@ private:
     void takeoff() {
         //Save initial state if we have a new task
         if (_newTask) {
-            _xin = _state->getX();
-            _yin = _state->getY();
+            _xyLocked = false;
+            _zGround  = std::numeric_limits<double>::infinity();
+            _newTask  = false;
+        }
+        if (!_xyLocked) {
+            _xin   = _state->getX();
+            _yin   = _state->getY();
             _yawin = _state->getYawFromQuat();
-            _newTask = false;
+            _zGround = std::min(_zGround, _state->getZ());
+            if (_state->getZ() > _zGround + kLiftOffM) _xyLocked = true;   // lifted off: hold here
         }
 
         //Take off procedure
@@ -70,6 +87,13 @@ private:
 public:
     TakeOff(MavState *_state, MavState *_comm,exec::task *_actualTask) :
             Command(_state, _comm, _actualTask){}
+
+    /** Where the drone left the ground, once it has lifted off (x/y locked). */
+    bool groundPoint(double& x, double& y, double& z) const {
+        if (!_xyLocked) return false;
+        x = _xin; y = _yin; z = _zGround;
+        return true;
+    }
 
     /**
      * @brief Method inherited from the base class
