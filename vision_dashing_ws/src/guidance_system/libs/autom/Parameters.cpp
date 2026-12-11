@@ -369,6 +369,12 @@ bool Parameters::setKey(const std::string& param, double value) {
             else if( !param.compare("PAD_EST_YAW_OFFSET_RAD") )
                 padEstYawOffset = value;
 
+            else if( !param.compare("PAD_YAW_FILTER_TAU_S") )
+                padYawFilterTau = value;
+
+            else if( !param.compare("PAD_YAW_JUMP_REJECT_RAD") )
+                padYawJumpReject = value;
+
 
             else if( !param.compare("LANDING_GEAR_BELOW_CENTER_M") )
                 landingGearBelowCenter = value;
@@ -524,6 +530,8 @@ const std::set<std::string>& Parameters::perModeKeys() {
         "HOLD_COMP_BELOW_M",
         "COMP_HEIGHT_P_GAIN",
         "COMP_LEAD_TIME_S",
+        "PAD_YAW_FILTER_TAU_S",
+        "PAD_YAW_JUMP_REJECT_RAD",
         "SIMPLE_LAND_XY_GAIN",
         "SIMPLE_LAND_DESC_SPEED_MAX_ABOVE_M",
     };

@@ -337,6 +337,12 @@ public:
     // boat's bow. Calibrate in sim from the [PLATYAW] log (est vs truthConv).
     double padEstYawOffset;
 
+    // Pad yaw filter: time constant [s] of the low-pass on the tag yaw, and
+    // the largest jump [rad] from the filtered value a single frame may make
+    // (bigger ones are ignored as noise; a run of them reseeds the filter).
+    double padYawFilterTau;
+    double padYawJumpReject;
+
     // Clamp [m/s] on the magnitude of that estimate -- anything above a
     // plausible boat speed is treated as vision noise.
     double padEstVelMax;
