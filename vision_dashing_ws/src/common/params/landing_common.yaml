@@ -24,6 +24,8 @@ xy:                                                # HORIZONTAL (XY) CONTROLLER 
   XY_DIRECT_OVERSHOOT_GAIN:              0.5       # Mode 0 only: command = target + gain * (target - drone), i.e. aim past the target by this fraction of the current XY error so PX4 closes the gap faster (an extra P term). 0 = command the target itself.
 
 pad_estimate:                                      # PAD ESTIMATE FROM VISION
+  PAD_YAW_FILTER_TAU_S:                  1.0       # Time constant of the low-pass on the pad yaw the drone aligns to [s]. The raw tag yaw is noisy at range and made the drone look left/right at the landing start.
+  PAD_YAW_JUMP_REJECT_RAD:               0.2       # A tag yaw further than this from the filtered one is ignored as noise [rad]; 10 frames in a row reseed the filter (real turn).
   PAD_EST_VEL_SKIP_IF_FRAME_GAP_ABOVE_S: 0.5       # Two consecutive vision frames further apart than this are not used to compute the pad velocity (the estimate restarts from the new frame) [s].
 
 init:                                              # INIT: fly to the START POINT

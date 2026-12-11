@@ -138,6 +138,7 @@ void Lander::initStateMachine() {
 	print = 0;
 
   _hovering = false;
+  _padYawSeeded = false;   // the pad yaw filter restarts from the drone heading
 
 	_resetMachine = false;
   //reset variables
@@ -1162,6 +1163,7 @@ void Lander::updatePlatformVision() {
       std::cout << "[PLATYAW] est " << platYaw
                 << " (raw " << _VisionPose.getYawFromQuat() << " + offset " << param.padEstYawOffset << ")"
                 << " truthConv " << truthConv << " truthRaw " << truthYaw
+                << " filt " << _padYawFilt
                 << " droneYaw " << _state.getYawFromQuat() << std::endl;
     }
   }
@@ -1171,7 +1173,31 @@ void Lander::updatePlatformVision() {
   _platformVision.setZ(pz);
   _platformVision.setVx(_platVisFiltVx);
   _platformVision.setVy(_platVisFiltVy);
-  _platformVision.setYaw(platYaw);
+  // Low-pass the tag yaw (it is noisy when the tag is far or seen at an
+  // angle, and the drone's yaw setpoint follows it directly in INIT).
+  // Seeded from the drone's own heading so the first frame cannot turn it;
+  // updated only on new frames; single frames that jump too far are ignored.
+  if (!_padYawSeeded) {
+    _padYawFilt = _state.getYawFromQuat();
+    _padYawSeeded = true;
+    _padYawRejectRun = 0;
+  }
+  if (visionOk) {
+    double err = platYaw - _padYawFilt;
+    while (err >   PI) err -= 2.0 * PI;
+    while (err <= -PI) err += 2.0 * PI;
+    if (fabs(err) > param.padYawJumpReject && ++_padYawRejectRun < 10) {
+      // ignored as a jump
+    } else {
+      if (_padYawRejectRun >= 10) err = 0.0, _padYawFilt = platYaw; // persistent: real heading
+      _padYawRejectRun = 0;
+      const double k = (param.padYawFilterTau > 0.0) ? std::min(1.0, _dt / param.padYawFilterTau) : 1.0;
+      _padYawFilt += k * err;
+      while (_padYawFilt >   PI) _padYawFilt -= 2.0 * PI;
+      while (_padYawFilt <= -PI) _padYawFilt += 2.0 * PI;
+    }
+  }
+  _platformVision.setYaw(_padYawFilt);
   _platformVision.IsValid = visionOk;
 
   // Track the highest platform Z observed this landing attempt -- used by
