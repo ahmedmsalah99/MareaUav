@@ -88,6 +88,13 @@ public:
     TakeOff(MavState *_state, MavState *_comm,exec::task *_actualTask) :
             Command(_state, _comm, _actualTask){}
 
+    /** Where the drone left the ground, once it has lifted off (x/y locked). */
+    bool groundPoint(double& x, double& y, double& z) const {
+        if (!_xyLocked) return false;
+        x = _xin; y = _yin; z = _zGround;
+        return true;
+    }
+
     /**
      * @brief Method inherited from the base class
      */
