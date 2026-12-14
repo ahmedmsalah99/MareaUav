@@ -1,5 +1,5 @@
 # Apriltag node parameters for M2M_MODE=1 (mocap). Was cfg/platform_real.yaml + the real layout in LandingPlatform.h.
-# Tag 0 (placeholder size 0.001, no layout) is dropped: it is not on the real pad.
+# Real pad: 13 tags (36h11, ids 0-12), measured on the pad (2026-12-14).
 /**/apriltag2:
     ros__parameters:
         image_transport: compressed
@@ -40,10 +40,14 @@
         camera_mount.pitch: 0.0
         camera_mount.yaw: -1.570796325
 
-        # ---- Tag layout (real pad) ----
+        # ---- Tag layout (real pad, 13 tags) ----
+        # Measured: tag edge 16.1 / 2.7 / 3.75 / 28.2 cm (edge-midpoint, centre, inner ring, corners);
+        # pad centre to the near black edge 20.7 cm (edge tags), 8 cm (inner ring), 0 (centre tag),
+        # 41 cm diagonally to the near corner of the corner tags. Directions and ids from a photo
+        # of the pad (all tags printed with the same orientation).
         # One entry per tag on the pad; tags not listed are ignored.
         # size: tag edge [m]. ref_x/ref_y: position of the pad reference point in that tag's own frame [m].
-        tags.ids:   [1, 2, 3, 4, 5, 6, 7, 8, 9]
-        tags.size:  [0.195, 0.195, 0.195, 0.195, 0.025, 0.035, 0.035, 0.035, 0.035]
-        tags.ref_x: [0.243182, -0.242693, -0.240737, 0.24212, 0.0, 0.163, -0.009, -0.165, -0.017]
-        tags.ref_y: [0.245111, 0.244019, -0.248717, -0.248299, 0.0, 0.004, 0.165, 0.0045, -0.174]
+        tags.ids:   [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        tags.size:  [0.161, 0.161, 0.161, 0.161, 0.027, 0.0375, 0.0375, 0.0375, 0.0375, 0.282, 0.282, 0.282, 0.282]
+        tags.ref_x: [0, 0.2875, -0.2875, 0, 0, 0, 0.09875, -0.09875, 0, 0.4309, 0.4309, -0.4309, -0.4309]
+        tags.ref_y: [0.2875, 0, 0, -0.2875, 0, 0.09875, 0, 0, -0.09875, 0.4309, -0.4309, -0.4309, 0.4309]
