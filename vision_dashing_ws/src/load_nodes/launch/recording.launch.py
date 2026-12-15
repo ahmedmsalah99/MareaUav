@@ -76,7 +76,8 @@ def _start(context):
     out = os.path.join(bag_dir, f'{prefix}_{stamp}')
     topics = [f'{NS}/{t}' for t in _COMMON + _PER_MODE[mode]] + _GLOBAL
     return [ExecuteProcess(
-        cmd=['ros2', 'bag', 'record', '-o', out] + topics,
+        # nice 10: recording yields the CPU to the flight-critical nodes (Pi 3).
+        cmd=['nice', '-n', '10', 'ros2', 'bag', 'record', '-o', out] + topics,
         output='screen',
         # On Ctrl+C give the recorder time to flush and write metadata.yaml before
         # launch escalates to SIGTERM / SIGKILL (default ~5 s).
