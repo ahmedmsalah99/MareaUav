@@ -143,10 +143,14 @@ def generate_launch_description():
                        output='screen', parameters=[rescue_params])
 
     # Same estimator settings as the sim launch files (10 Hz input).
+    # SPA and heave run at lower CPU priority (nice 10): on the Pi 3 their bursts delayed
+    # the mocap -> PX4 vision stream (>0.1 s) and the readiness check dropped briefly.
     spa_node = Node(package='spa_predictor', executable='spa_predictor_node', output='screen',
+                    prefix='nice -n 10',   # lower CPU priority: the mocap -> PX4 path goes first
                     parameters=[{'sample_rate': 10.0, 'fft_window_size': 256, 'peak_threshold': 0.2}])
 
     heave_node = Node(package='heave_estimator', executable='heave_estimator_node', output='screen',
+                    prefix='nice -n 10',   # lower CPU priority: the mocap -> PX4 path goes first
                       parameters=[{'sample_rate': 10.0, 'fft_window_size': 128}])
 
     # Drone pose -> PX4 external vision (lab package, config/params.yaml).
