@@ -76,6 +76,7 @@ def generate_launch_description():
         executable='mocap_node',
         name='mocap_node',
         output='screen',
+        prefix='nice -n -5',   # mocap -> PX4 path first (needs the nice limit: mocap_environment.sh)
         parameters=[optitrack_params],
         condition=IfCondition(LaunchConfiguration('start_optitrack')),
     )
@@ -110,7 +111,8 @@ def generate_launch_description():
 
     # PX4 <-> ROS 2 link (uXRCE-DDS client on the Pixracer, agent here).
     agent = ExecuteProcess(
-        cmd=['MicroXRCEAgent', 'serial', '--dev', LaunchConfiguration('agent_device'),
+        # nice -5: the PX4 link goes first (needs the nice limit set by mocap_environment.sh).
+        cmd=['nice', '-n', '-5', 'MicroXRCEAgent', 'serial', '--dev', LaunchConfiguration('agent_device'),
              '-b', LaunchConfiguration('agent_baud')],
         output='screen',
         condition=IfCondition(LaunchConfiguration('start_agent')),
@@ -143,15 +145,20 @@ def generate_launch_description():
                        output='screen', parameters=[rescue_params])
 
     # Same estimator settings as the sim launch files (10 Hz input).
+    # SPA and heave run at lower CPU priority (nice 10): on the Pi 3 their bursts delayed
+    # the mocap -> PX4 vision stream (>0.1 s) and the readiness check dropped briefly.
     spa_node = Node(package='spa_predictor', executable='spa_predictor_node', output='screen',
+                    prefix='nice -n 10',   # lower CPU priority: the mocap -> PX4 path goes first
                     parameters=[{'sample_rate': 10.0, 'fft_window_size': 256, 'peak_threshold': 0.2}])
 
     heave_node = Node(package='heave_estimator', executable='heave_estimator_node', output='screen',
+                    prefix='nice -n 10',   # lower CPU priority: the mocap -> PX4 path goes first
                       parameters=[{'sample_rate': 10.0, 'fft_window_size': 128}])
 
     # Drone pose -> PX4 external vision (lab package, config/params.yaml).
     mocap_px4_bridge_node = Node(package='mocap_px4_bridge', executable='mocap_px4_bridge',
                                  name='mocap_px4_bridge', output='screen',
+                                 prefix='nice -n -5',   # mocap -> PX4 path first
                                  parameters=[mocap_px4_bridge_params])
 
     # Pad pose -> catamaran-style sea-state topics for the guidance.
