@@ -9,4 +9,14 @@ export PKG_CONFIG_PATH=$PKG_CONFIG_PATH:/usr/local/lib/pkgconfig
 export M2M_MODE=1
 # PX4's DDS namespace (splash) comes from px4/extras.txt on the SD card, not from here.
 
+# CPU priority: the launch starts the mocap -> PX4 nodes at nice -5, which a normal user may
+# only do with a nice limit. One-time: written with sudo; active from the next login.
+NICE_LIMIT_FILE=/etc/security/limits.d/90-marea-nice.conf
+if [ ! -f "$NICE_LIMIT_FILE" ]; then
+  echo "$USER  -  nice  -10" | sudo tee "$NICE_LIMIT_FILE" >/dev/null && \
+    echo "CPU priority limit set ($NICE_LIMIT_FILE): log out and back in (or reboot) for it to apply."
+elif [ "$(ulimit -e)" -lt 30 ]; then
+  echo "CPU priority limit is set but not active in this shell yet: log out and back in."
+fi
+
 echo "done!!!"

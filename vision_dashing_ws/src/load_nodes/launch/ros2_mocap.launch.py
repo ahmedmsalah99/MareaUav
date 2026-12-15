@@ -76,6 +76,7 @@ def generate_launch_description():
         executable='mocap_node',
         name='mocap_node',
         output='screen',
+        prefix='nice -n -5',   # mocap -> PX4 path first (needs the nice limit: mocap_environment.sh)
         parameters=[optitrack_params],
         condition=IfCondition(LaunchConfiguration('start_optitrack')),
     )
@@ -110,7 +111,8 @@ def generate_launch_description():
 
     # PX4 <-> ROS 2 link (uXRCE-DDS client on the Pixracer, agent here).
     agent = ExecuteProcess(
-        cmd=['MicroXRCEAgent', 'serial', '--dev', LaunchConfiguration('agent_device'),
+        # nice -5: the PX4 link goes first (needs the nice limit set by mocap_environment.sh).
+        cmd=['nice', '-n', '-5', 'MicroXRCEAgent', 'serial', '--dev', LaunchConfiguration('agent_device'),
              '-b', LaunchConfiguration('agent_baud')],
         output='screen',
         condition=IfCondition(LaunchConfiguration('start_agent')),
@@ -156,6 +158,7 @@ def generate_launch_description():
     # Drone pose -> PX4 external vision (lab package, config/params.yaml).
     mocap_px4_bridge_node = Node(package='mocap_px4_bridge', executable='mocap_px4_bridge',
                                  name='mocap_px4_bridge', output='screen',
+                                 prefix='nice -n -5',   # mocap -> PX4 path first
                                  parameters=[mocap_px4_bridge_params])
 
     # Pad pose -> catamaran-style sea-state topics for the guidance.
