@@ -36,15 +36,15 @@ _COMMON = [
     # PX4
     'fmu/out/vehicle_odometry', 'fmu/out/vehicle_status_v1',
     'fmu/out/estimator_status_flags', 'fmu/out/vehicle_land_detected',
-    'fmu/out/manual_control_setpoint', 'fmu/out/battery_status', 'fmu/out/sensor_combined',
-    'fmu/in/trajectory_setpoint', 'fmu/in/offboard_control_mode', 'fmu/in/vehicle_command',
+    'fmu/out/battery_status',
+    'fmu/in/trajectory_setpoint', 'fmu/in/vehicle_command',
     # Guidance / mission
     'vision_position_estimate', 'local_position_sp', 'actual_task', 'landing/diagnostics',
     'mission/ready', 'drone_state', 'safety', 'safety_ack', 'mocap_boundaries/input_setpoint',
     # Pad estimate (vision) and pad truth where available
-    'platform_center', 'platform_center_gt', 'platform_center/n_tags', 'rescue', 'platRob', 'nav_pose', 'Landing_Site/pose',
+    'platform_center', 'platform_center_gt', 'platform_center/n_tags', 'platRob', 'Landing_Site/pose',
     # Sonar
-    'ultrasonic/sonar', 'UltrasonicSensor/platform', 'UltrasonicSensor/raw',
+    'UltrasonicSensor/platform', 'UltrasonicSensor/raw',
     # Sea state
     'heave/position', 'heave/velocity', 'heave/prediction_position', 'heave/prediction_velocity',
     'heave/prediction_position_comp', 'heave/prediction_velocity_comp',
@@ -52,7 +52,11 @@ _COMMON = [
 ]
 
 # Boat topics are global (the real boat publishes them).
-_GLOBAL = ['/ulisse/nav_filter/data', '/adnav_node/imu_raw']
+# Not recorded (not used by scripts/analysis, heavy or duplicated): fmu/out/sensor_combined,
+# fmu/out/manual_control_setpoint, fmu/in/offboard_control_mode (20 Hz heartbeat), rescue
+# (node disabled), nav_pose (= vehicle_odometry), ultrasonic/sonar (raw/platform kept),
+# /adnav_node/imu_raw (50 Hz pad IMU, used live by the guidance only).
+_GLOBAL = ['/ulisse/nav_filter/data']
 
 # M2M_MODE -> mode name (default bag prefix) and its extra topics.
 _MODE_NAMES = {'0': 'sim', '1': 'mocap', '2': 'sea', '3': 'sim_mocap'}
