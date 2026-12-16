@@ -19,8 +19,11 @@ std::ofstream detectionLog;
 AprilTag2Node::AprilTag2Node() : Node("apriltag2", rclcpp::NodeOptions().use_intra_process_comms(true))
 {
 	// using then the topic name to create a subscription
+	// Depth 1, best effort: always process the NEWEST frame. With the default
+	// sensor-data depth (5) frames queued up while a slow detection ran, and the
+	// estimate fell more than a second behind the camera.
 	sub_img = this->create_subscription<sensor_msgs::msg::CompressedImage>("apriltag/image/compressed/compressed",
-		rclcpp::QoS(rclcpp::QoSInitialization(rmw_qos_profile_sensor_data.history,rmw_qos_profile_sensor_data.depth),rmw_qos_profile_sensor_data),
+		rclcpp::QoS(rclcpp::KeepLast(1)).best_effort().durability_volatile(),
 		std::bind(&AprilTag2Node::onImage, this, std::placeholders::_1));
 	rmw_qos_profile_t tf_qos_profile = rmw_qos_profile_default;
 	tf_qos_profile.depth = 1;

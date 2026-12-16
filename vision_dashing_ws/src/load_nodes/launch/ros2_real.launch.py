@@ -59,6 +59,7 @@ def generate_launch_description():
         output='screen',
         parameters=[{'video_device': LaunchConfiguration('video_device'),
                      'image_size': [640, 480],
+                     'time_per_frame': [1, 15],   # 15 fps: AprilTag can't use more on the Pi 3; fewer frames to move and compress
                      'output_encoding': 'rgb8'}],
         remappings=[('image_raw', '/splash/apriltag/image/compressed'),
                     ('camera_info', '/splash/apriltag/image/camera_info')],
