@@ -47,7 +47,7 @@ height_sensors:                                    # HEIGHT SENSORS
   # Vertical distance from each height sensor to the drone's centre (reference point) [m], positive when the sensor is BELOW the centre.
   # Used to turn the sensor's reading into the drone-centre-to-pad height.
   # Camera and sonar must be measured to the SAME point, or the height jumps when the Lander switches between them.
-  SONAR_TO_DRONE_CENTER_Z_M:             0.115     # Sonar [m]: effective 11.5 cm below the centre (bench: reading - 0.05 = gear clearance at 0.24 and 0.29 m; gear 0.165).
+  SONAR_TO_DRONE_CENTER_Z_M:             0.09      # Sonar [m]: raw reading + 0.09 = centre height. Lab vs mocap (3 runs, centre 0.30-0.45 m): median gap -86 mm, scatter ~3 cm (bench gave 0.115).
   LANDING_GEAR_BELOW_CENTER_M:           0.165     # Drone centre to the bottom of the landing gear [m] (real drone; same as mocap_px4_bridge drone_center_z_ned_m). Added to the COMP/GO clearances in landing_common.yaml.
   SENSOR_SWITCH_HEIGHT_M:                0.38      # Sonar max reliable reading [m] (= ultrasonic max_range_m). The sonar is used while valid below this + SONAR_TO_DRONE_CENTER_Z_M (camera height, centre to pad); otherwise the camera.
 
