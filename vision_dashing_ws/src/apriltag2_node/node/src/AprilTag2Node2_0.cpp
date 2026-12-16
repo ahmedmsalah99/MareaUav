@@ -13,18 +13,31 @@
 #include <cmath>
 #include <Eigen/Dense>
 #include <cstdlib>
+#include <cstring>
 
 std::ofstream detectionLog;
 
 AprilTag2Node::AprilTag2Node() : Node("apriltag2", rclcpp::NodeOptions().use_intra_process_comms(true))
 {
-	// using then the topic name to create a subscription
+	// Image input, chosen by the image_transport parameter (set in every cfg yaml):
+	//   raw        -> sensor_msgs/Image on apriltag/image (mono8 from v4l2_camera on the Pi:
+	//                 no JPEG encode/decode, which cost ~300-400 ms per frame on a Pi 3)
+	//   compressed -> sensor_msgs/CompressedImage on apriltag/image/compressed/compressed (sim)
 	// Depth 1, best effort: always process the NEWEST frame. With the default
 	// sensor-data depth (5) frames queued up while a slow detection ran, and the
 	// estimate fell more than a second behind the camera.
-	sub_img = this->create_subscription<sensor_msgs::msg::CompressedImage>("apriltag/image/compressed/compressed",
-		rclcpp::QoS(rclcpp::KeepLast(1)).best_effort().durability_volatile(),
-		std::bind(&AprilTag2Node::onImage, this, std::placeholders::_1));
+	const auto image_transport = declare_parameter<std::string>("image_transport");
+	const auto img_qos = rclcpp::QoS(rclcpp::KeepLast(1)).best_effort().durability_volatile();
+	if (image_transport == "raw") {
+		sub_img_raw = this->create_subscription<sensor_msgs::msg::Image>("apriltag/image", img_qos,
+			std::bind(&AprilTag2Node::onRawImage, this, std::placeholders::_1));
+	} else if (image_transport == "compressed") {
+		sub_img = this->create_subscription<sensor_msgs::msg::CompressedImage>("apriltag/image/compressed/compressed", img_qos,
+			std::bind(&AprilTag2Node::onImage, this, std::placeholders::_1));
+	} else {
+		throw std::runtime_error("image_transport must be 'raw' or 'compressed', got '" + image_transport + "'");
+	}
+	RCLCPP_INFO(get_logger(), "image input: %s", image_transport.c_str());
 	rmw_qos_profile_t tf_qos_profile = rmw_qos_profile_default;
 	tf_qos_profile.depth = 1;
 
@@ -94,6 +107,7 @@ AprilTag2Node::~AprilTag2Node()
 
 void AprilTag2Node::onImage(const sensor_msgs::msg::CompressedImage::SharedPtr msg_img)
 {
+	const rclcpp::Time t_arrive = this->now();
 	// decode image
 	image_u8_t* im = nullptr;
 
@@ -119,8 +133,56 @@ void AprilTag2Node::onImage(const sensor_msgs::msg::CompressedImage::SharedPtr m
 		return;
 	}
 
-	// decode image
+	detectAndPublish(im, msg_img->header, t_arrive);
+}
+
+void AprilTag2Node::onRawImage(const sensor_msgs::msg::Image::SharedPtr msg_img)
+{
+	const rclcpp::Time t_arrive = this->now();
+	const int w = static_cast<int>(msg_img->width), h = static_cast<int>(msg_img->height);
+	const std::string& enc = msg_img->encoding;
+	const bool mono = (enc == "mono8" || enc == "8UC1");
+	const bool rgb = (enc == "rgb8"), bgr = (enc == "bgr8");
+	if (!mono && !rgb && !bgr) {
+		RCLCPP_ERROR_THROTTLE(get_logger(), *get_clock(), 5000, "raw image encoding not supported: %s (use mono8)", enc.c_str());
+		return;
+	}
+	if (w <= 0 || h <= 0 || msg_img->data.size() < static_cast<size_t>(msg_img->step) * h) {
+		RCLCPP_ERROR_THROTTLE(get_logger(), *get_clock(), 5000, "raw image has inconsistent size");
+		return;
+	}
+	image_u8_t* im = image_u8_create(w, h);
+	if (im == nullptr) {
+		RCLCPP_ERROR(get_logger(), "could not allocate image");
+		return;
+	}
+	for (int y = 0; y < h; ++y) {
+		const uint8_t* src = msg_img->data.data() + static_cast<size_t>(y) * msg_img->step;
+		uint8_t* dst = im->buf + static_cast<size_t>(y) * im->stride;
+		if (mono) {
+			std::memcpy(dst, src, w);
+		} else {
+			for (int x = 0; x < w; ++x) {
+				const uint8_t* px = src + 3 * x;
+				const int r = rgb ? px[0] : px[2], g = px[1], b = rgb ? px[2] : px[0];
+				dst[x] = static_cast<uint8_t>((77 * r + 150 * g + 29 * b) >> 8);
+			}
+		}
+	}
+	detectAndPublish(im, msg_img->header, t_arrive);
+}
+
+void AprilTag2Node::detectAndPublish(image_u8_t* im, const std_msgs::msg::Header& header, const rclcpp::Time& t_arrive)
+{
+	const rclcpp::Time t_decoded = this->now();
 	zarray_t* detections = apriltag_detector_detect(_tagDetector, im);
+	const rclcpp::Time t_detected = this->now();
+	// Where the vision delay goes (about once a second): image age when it reached
+	// this node (camera + transport), image decode/convert, tag detection.
+	RCLCPP_INFO_THROTTLE(get_logger(), *get_clock(), 1000,
+		"[timing] image age on arrival %.0f ms | decode %.0f ms | detection %.0f ms | tags %d",
+		(t_arrive - rclcpp::Time(header.stamp)).seconds() * 1e3, (t_decoded - t_arrive).seconds() * 1e3,
+		(t_detected - t_decoded).seconds() * 1e3, zarray_size(detections));
 
 	// If no tags visible this frame, the drone has lost the platform. Clear the
 	// stored tvec history so that when tags reappear the IPPE disambiguation
@@ -130,7 +192,7 @@ void AprilTag2Node::onImage(const sensor_msgs::msg::CompressedImage::SharedPtr m
 	}
 
 	apriltag_msgs::msg::AprilTagDetectionArray msg_detections;
-	msg_detections.header = msg_img->header;
+	msg_detections.header = header;
 
 	tf2_msgs::msg::TFMessage tfs;
 
@@ -161,7 +223,7 @@ void AprilTag2Node::onImage(const sensor_msgs::msg::CompressedImage::SharedPtr m
 
 		// 3D orientation and position
 		geometry_msgs::msg::TransformStamped tagTransform;
-		tagTransform.header = msg_img->header;
+		tagTransform.header = header;
 		// set child frame name by generic tag name or configured tag name
 		tagTransform.child_frame_id = tracked_tags.size() ? tracked_tags.at(det->id) : std::string(det->family->name) + ":" + std::to_string(det->id);
 
