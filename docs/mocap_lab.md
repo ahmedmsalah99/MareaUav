@@ -63,7 +63,7 @@ must stand **level on the floor** when the mocap node starts.
 ## 5. What the launch starts
 `MicroXRCEAgent` (serial, 2 Mbaud), `time_synchro_gps_sys` (clock + global origin, exits),
 then `mocap_optitrack`, `mocap_px4_bridge` (drone pose -> PX4, centre correction),
-`mocap_pad_bridge` (pad pose -> pad sea-state topics), `v4l2_camera` + `republish` +
+`mocap_pad_bridge` (pad pose -> pad sea-state topics), `v4l2_camera` (greyscale) +
 `apriltag2_node`, `ultrasonic_sensor`, `px4_bridge`, guidance (`safety_handler`,
 `executioner`, `autom_node`), `spa_predictor`, `heave_estimator`, `mocap_boundaries_check`
 and the bag recorder. Rescue and payload nodes are disabled.

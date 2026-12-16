@@ -61,6 +61,16 @@ echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 ```
 Check: `swapon --show` and `grep swap /etc/fstab`.
 
+## 4b. SD-card writeback (recording)
+Recording a bag writes to the SD card in big bursts that stall the Pi (the mission flickers
+"not ready"). Smaller, more frequent flushes avoid it. `mocap_environment.sh` and
+`hw_environment.sh` set this once (sudo); by hand:
+```bash
+printf 'vm.dirty_background_bytes = 1048576\nvm.dirty_bytes = 4194304\n' | sudo tee /etc/sysctl.d/90-marea-writeback.conf
+sudo sysctl --system
+```
+Check: `sysctl vm.dirty_background_bytes vm.dirty_bytes` → 1048576 and 4194304.
+
 ## 5. ROS 2 Humble
 Locale (ROS 2 needs UTF-8):
 ```bash

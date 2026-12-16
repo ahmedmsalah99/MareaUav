@@ -81,32 +81,19 @@ def generate_launch_description():
         condition=IfCondition(LaunchConfiguration('start_optitrack')),
     )
 
-    # Pi camera v2 on the legacy camera stack (/dev/video0). The compressed
-    # transport publishes /apriltag/image/compressed/compressed with format
-    # "rgb8; jpeg compressed bgr8", which is what apriltag2_node decodes.
+    # Pi camera v2 on the legacy camera stack (/dev/video0). Greyscale (mono8,
+    # converted from YUYV in the driver) straight to apriltag2_node on
+    # /splash/apriltag/image (its image_transport: raw). The old path (rgb8 ->
+    # republish JPEG -> decode in apriltag2) cost ~300-400 ms per frame on the Pi 3.
     camera = Node(
         package='v4l2_camera',
         executable='v4l2_camera_node',
         output='screen',
         parameters=[{'video_device': LaunchConfiguration('video_device'),
                      'image_size': [640, 480],
-                     'time_per_frame': [1, 15],   # 15 fps: AprilTag can't use more on the Pi 3; fewer frames to move and compress
-                     'output_encoding': 'rgb8'}],
-        remappings=[('image_raw', '/splash/apriltag/image/compressed'),
+                     'output_encoding': 'mono8'}],   # greyscale straight to apriltag2 (no JPEG step)
+        remappings=[('image_raw', '/splash/apriltag/image'),
                     ('camera_info', '/splash/apriltag/image/camera_info')],
-        condition=IfCondition(LaunchConfiguration('start_camera')),
-    )
-
-    # Compress the camera image for apriltag2_node, which subscribes to
-    # /apriltag/image/compressed/compressed. v4l2_camera's own compressed output
-    # doesn't show up on the Pi, so republish it explicitly.
-    camera_compress = Node(
-        package='image_transport',
-        executable='republish',
-        arguments=['raw', 'compressed'],
-        output='screen',
-        remappings=[('in', '/splash/apriltag/image/compressed'),
-                    ('out/compressed', '/splash/apriltag/image/compressed/compressed')],
         condition=IfCondition(LaunchConfiguration('start_camera')),
     )
 
@@ -214,7 +201,6 @@ def generate_launch_description():
         agent,
         optitrack_after_sync,   # mocap_optitrack, started after gps_sync_node exits
         camera,
-        camera_compress,
         px4_bridge_node,
         ultrasonic_node,
         # payload_node,   # disabled: not used in our experiments (CPU on the Pi)
