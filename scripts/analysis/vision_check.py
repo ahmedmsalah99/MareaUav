@@ -82,8 +82,8 @@ def best_delay(t_vis, v_vis, truth_t, truth_v, delays):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('bag')
-    ap.add_argument('--still-speed', type=float, default=0.03, help='mocap speed below this = still [m/s]')
-    ap.add_argument('--min-still', type=float, default=3.0, help='shortest still segment [s]')
+    ap.add_argument('--still-speed', type=float, default=0.05, help='mocap speed below this = still [m/s]')
+    ap.add_argument('--min-still', type=float, default=2.0, help='shortest still segment [s]')
     a = ap.parse_args()
 
     raw = read_bag(a.bag)
@@ -92,7 +92,17 @@ def main():
     if vis is None or d is None or p is None:
         sys.exit('need the vision estimate (platform_center) and mocap truth (drone/pose, pad/pose) in the bag')
 
-    t = vis['t']
+    # Accuracy is judged at the camera CAPTURE time (header stamp), so the
+    # processing delay does not count as position error; the latency part
+    # below still uses the receive time.
+    pc = next((v for k, v in raw.items() if k.endswith('/platform_center')), None)
+    t_cap = np.array([m.header.stamp.sec + m.header.stamp.nanosec * 1e-9 for _, m in pc]) if pc else None
+    if t_cap is not None and len(t_cap) == len(vis['t']) and np.all(np.abs(t_cap - vis['t']) < 10):
+        t = t_cap
+        tbase = 'camera capture time'
+    else:
+        t = vis['t']
+        tbase = 'bag receive time (no usable capture stamps)'
     tx = _interp(p, 'x', t) - _interp(d, 'x', t)
     ty = _interp(p, 'y', t) - _interp(d, 'y', t)
     tz = _interp(d, 'z', t) - _interp(p, 'z', t)
@@ -110,6 +120,7 @@ def main():
     for b, e in segs:
         m = (t >= b) & (t <= e) & np.isfinite(ex)
         if m.sum() < 5:
+            print(f"{b - t0:6.1f} {e - t0:6.1f} {int(m.sum()):4d} | too few vision readings in this still period (pad not seen?)")
             continue
         tilt = np.nan
         if od is not None and 'roll' in od:
@@ -125,6 +136,12 @@ def main():
               f"{r['tilt']:5.1f}")
     print('  height = true camera-to-pad height [m]; off = true drone->pad offset; err = vision - truth [m];'
           ' tilt = drone roll/pitch [deg]')
+    print(f'  (vision compared with the truth at the {tbase})')
+    ok = np.isfinite(ex) & np.isfinite(ey) & np.isfinite(ez)
+    if ok.sum() > 10:
+        print(f'\n  WHOLE RUN ({int(ok.sum())} readings, moving and still): error RMS x {1e3 * np.sqrt(np.mean(ex[ok] ** 2)):.0f} mm,'
+              f' y {1e3 * np.sqrt(np.mean(ey[ok] ** 2)):.0f} mm, height {1e3 * np.sqrt(np.mean(ez[ok] ** 2)):.0f} mm;'
+              f' mean x {1e3 * np.mean(ex[ok]):+.0f} mm, y {1e3 * np.mean(ey[ok]):+.0f} mm, height {1e3 * np.mean(ez[ok]):+.0f} mm')
 
     if len(rows) >= 2:
         h = np.array([r['h'] for r in rows]); eh = np.array([r['eh'] for r in rows])
@@ -143,14 +160,14 @@ def main():
 
     # ---------------------------------------------------------------- 2. latency
     print('\n2. LATENCY')
-    pc = next((v for k, v in raw.items() if k.endswith('/platform_center')), None)
     if pc:
         dl = np.array([tt - (m.header.stamp.sec + m.header.stamp.nanosec * 1e-9) for tt, m in pc])
         dl = dl[(dl > -1) & (dl < 5)]
         if len(dl):
             print(f'  processing on the Pi (bag receive - camera capture stamp): median {1e3 * np.median(dl):.0f} ms,'
                   f' p90 {1e3 * np.percentile(dl, 90):.0f} ms, max {1e3 * dl.max():.0f} ms')
-    delays = np.arange(-0.3, 1.5001, 0.01)
+    delays = np.arange(-0.3, 4.0001, 0.01)
+    t = vis['t']   # receive time: the delay is what is measured here
     moving = np.interp(t, d['t'], _speed(d)) > 0.05
     for name, v, truth in (('height', vz, (d['t'], _interp(d, 'z', d['t']) - _interp(p, 'z', d['t']))),
                            ('x', vis['x'], (d['t'], _interp(p, 'x', d['t']) - d['x'])),
