@@ -1791,17 +1791,6 @@ void Lander::comp() {
 
   if (gap < effectiveMinDist)    _compTracking = false;   // too close — back off
   if (gap > effectiveResumeDist) _compTracking = true;    // safe again — track
-  // Below the camera->sonar handover the sonar must be valid. If it is not, the drone
-  // may be under the sonar's minimum range (there the sonar stops following the height),
-  // so back off even when the camera height looks fine; tracking resumes only once the
-  // sonar is valid again and the gap is above effectiveResumeDist.
-  const bool sonarOkComp = _UltraInfo.IsValid && _UltraInfo.UltrasonicDataUpdated;
-  if (!switchSensor && !sonarOkComp) {
-    _compTracking = false;
-    static int sonarBackoffLog = 0;
-    if ((sonarBackoffLog++ % 25) == 0)
-      std::cout << "[COMP] sonar invalid/stale below the handover: backing off" << std::endl;
-  }
 
   double new_z;
   if (_compTracking) {
