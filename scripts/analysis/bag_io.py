@@ -13,17 +13,22 @@ def read_bag(path, topics=None):
     from rclpy.serialization import deserialize_message
     from rosidl_runtime_py.utilities import get_message
 
-    # Storage from metadata.yaml: mcap (recorder default) or sqlite3 (older bags).
-    meta = None
-    for sid in ('', 'mcap', 'sqlite3'):   # '' = from metadata.yaml; the others if it is missing
-        try:
-            meta = rosbag2_py.Info().read_metadata(path, sid)
-            break
-        except Exception:
-            continue
-    if meta is None:
-        raise RuntimeError(f'{path}: cannot read the bag metadata (try: ros2 bag reindex {path})')
-    storage = getattr(meta, 'storage_identifier', '') or 'sqlite3'
+    # Storage format from the data files themselves (.mcap / .db3): a metadata.yaml
+    # rebuilt by `ros2 bag reindex` without -s can wrongly say sqlite3.
+    import glob, os
+    files = glob.glob(os.path.join(path, '*'))
+    if any(f.endswith('.mcap') for f in files):
+        storage = 'mcap'
+    elif any(f.endswith(('.db3', '.db3.zstd')) for f in files):
+        storage = 'sqlite3'
+    else:
+        storage = ''
+    try:
+        meta = rosbag2_py.Info().read_metadata(path, storage)
+    except Exception as e:
+        raise RuntimeError(f'{path}: cannot read the bag metadata ({e}). '
+                           f'Rebuild it: ros2 bag reindex -s {storage or "mcap"} {path}')
+    storage = storage or getattr(meta, 'storage_identifier', '') or 'sqlite3'
     compressed = bool(getattr(meta, 'compression_format', ''))
     reader = rosbag2_py.SequentialCompressionReader() if compressed else rosbag2_py.SequentialReader()
     reader.open(rosbag2_py.StorageOptions(uri=path, storage_id=storage),
