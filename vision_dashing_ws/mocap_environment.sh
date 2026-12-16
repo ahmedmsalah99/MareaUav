@@ -19,4 +19,12 @@ elif [ "$(ulimit -e)" -lt 30 ]; then
   echo "CPU priority limit is set but not active in this shell yet: log out and back in."
 fi
 
+# SD-card writeback: flush small chunks often instead of big bursts that stall the Pi
+# (recording made the flight nodes miss deadlines). One-time: written with sudo, kept across reboots.
+WRITEBACK_FILE=/etc/sysctl.d/90-marea-writeback.conf
+if [ ! -f "$WRITEBACK_FILE" ]; then
+  printf 'vm.dirty_background_bytes = 1048576\nvm.dirty_bytes = 4194304\n' | sudo tee "$WRITEBACK_FILE" >/dev/null && \
+    sudo sysctl -q --system && echo "SD-card writeback limits set ($WRITEBACK_FILE)."
+fi
+
 echo "done!!!"

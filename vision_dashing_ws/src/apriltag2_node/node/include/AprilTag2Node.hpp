@@ -5,6 +5,7 @@
 #include <rclcpp/node_options.hpp>
 #include <rclcpp/qos.hpp>
 #include <sensor_msgs/msg/compressed_image.hpp>
+#include <sensor_msgs/msg/image.hpp>
 #include <sensor_msgs/msg/camera_info.hpp>
 #include "px4_msgs/msg/vehicle_odometry.hpp"
 #include <apriltag_msgs/msg/april_tag_detection.hpp>
@@ -115,6 +116,7 @@ private:
 	static std::map<std::string, void (*)(apriltag_family_t*)> tag_destroy;
 
 	rclcpp::Subscription<sensor_msgs::msg::CompressedImage>::SharedPtr sub_img;
+	rclcpp::Subscription<sensor_msgs::msg::Image>::SharedPtr sub_img_raw;
 	rclcpp::Subscription<sensor_msgs::msg::CameraInfo>::SharedPtr sub_info;
 	rclcpp::Subscription<px4_msgs::msg::VehicleOdometry>::SharedPtr odometry_sub;
 	rclcpp::Publisher<tf2_msgs::msg::TFMessage>::SharedPtr pub_tf;
@@ -132,6 +134,9 @@ private:
 	std::map<int, rclcpp::Publisher<geometry_msgs::msg::TransformStamped>::SharedPtr> pub_platformCenter_per_tag;
 
 	void onImage(const sensor_msgs::msg::CompressedImage::SharedPtr msg_img);
+	void onRawImage(const sensor_msgs::msg::Image::SharedPtr msg_img);
+	// Shared by both inputs: detect tags in im, publish, and free im.
+	void detectAndPublish(image_u8_t* im, const std_msgs::msg::Header& header, const rclcpp::Time& t_arrive);
 	void getDroneOdometry(const px4_msgs::msg::VehicleOdometry::SharedPtr msg_odom);
 	void getPose(const matd_t& H, geometry_msgs::msg::Transform& t, const int ID, const bool z_up = false);
 	double movingFilter(double raw, std::queue<double> *queue_t, double *integral);
