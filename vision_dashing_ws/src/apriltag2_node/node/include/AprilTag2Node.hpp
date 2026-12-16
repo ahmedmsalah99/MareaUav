@@ -47,6 +47,9 @@ private:
 	int n_tags;
 	geometry_msgs::msg::TransformStamped _drone_pose;
 	double _drone_yaw;
+	// Drone attitude from PX4 odometry (FRD body -> NED world), used to level the
+	// camera estimate with roll and pitch as well as yaw (identity until received).
+	Eigen::Quaterniond _drone_q_frd_ned{1.0, 0.0, 0.0, 0.0};
 	std::map<int, std::string> tracked_tags;
 	std::map<int, float> platform_tags;           // tag id -> edge size [m]
 	std::map<int, Eigen::Matrix4d> _tagToRef;      // tag id -> pad reference point in that tag's frame
@@ -140,6 +143,11 @@ private:
 	// estimate — otherwise a per-tag topic is in a different frame than
 	// /platform_center and isn't directly comparable to it.
 	void correctToPlatformFrame(double x_in, double y_in, double &x_out, double &y_out) const;
+	// Same output frame as correctToPlatformFrame(), but levels the full 3-D
+	// body-frame vector with the drone's roll, pitch AND yaw (z_up only).
+	// Returns x/y in the published frame and z (up) after levelling.
+	void correctToPlatformFrame3D(double x_in, double y_in, double z_in,
+	                              double &x_out, double &y_out, double &z_out) const;
 	geometry_msgs::msg::Transform
 	// homography(apriltag_detection_t* const detection, const std::array<double, 4>& intr, double tagsize);
 	pnp(apriltag_detection_t* const detection, const std::array<double, 4>& intr, double tagsize, int tag_id);

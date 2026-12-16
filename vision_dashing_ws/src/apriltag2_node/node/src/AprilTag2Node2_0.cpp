@@ -196,8 +196,10 @@ void AprilTag2Node::onImage(const sensor_msgs::msg::CompressedImage::SharedPtr m
 			).first;
 		}
 		geometry_msgs::msg::TransformStamped tagPlatformEstimate = tagTransform;
-		correctToPlatformFrame(tagTransform.transform.translation.x, tagTransform.transform.translation.y,
-		                       tagPlatformEstimate.transform.translation.x, tagPlatformEstimate.transform.translation.y);
+		correctToPlatformFrame3D(tagTransform.transform.translation.x, tagTransform.transform.translation.y,
+		                         tagTransform.transform.translation.z,
+		                         tagPlatformEstimate.transform.translation.x, tagPlatformEstimate.transform.translation.y,
+		                         tagPlatformEstimate.transform.translation.z);
 		pub_it->second->publish(tagPlatformEstimate);
 
 	}
@@ -241,6 +243,29 @@ void AprilTag2Node::correctToPlatformFrame(double x_in, double y_in, double &x_o
 		x_out = -tx;
 		y_out = -ty;
 	}
+}
+
+void AprilTag2Node::correctToPlatformFrame3D(double x_in, double y_in, double z_in,
+                                            double &x_out, double &y_out, double &z_out) const
+{
+	if (!z_up) {
+		// Legacy z-down convention: yaw only, as before.
+		correctToPlatformFrame(x_in, y_in, x_out, y_out);
+		z_out = z_in;
+		return;
+	}
+	// The body frame here (after robot_T_cam) is FLU: x forward, y left, z up.
+	// PX4 gives R (FRD body -> NED). With S = diag(1,-1,-1), S*R*S maps FLU body
+	// -> NWU world (x north, y west, z up). For a level drone this is the same
+	// rotation by -yaw that correctToPlatformFrame() applies; with roll/pitch it
+	// also removes the camera tilt (otherwise the pad shifts by about h*tan(tilt):
+	// ~0.1 m per 3 deg at 2 m).
+	static const Eigen::Matrix3d S = Eigen::Vector3d(1.0, -1.0, -1.0).asDiagonal();
+	const Eigen::Vector3d v_nwu = S * _drone_q_frd_ned.toRotationMatrix() * S * Eigen::Vector3d(x_in, y_in, z_in);
+	// Same remap to the published frame as correctToPlatformFrame() (z_up branch).
+	x_out = -v_nwu.y();
+	y_out =  v_nwu.x();
+	z_out =  v_nwu.z();
 }
 
 void AprilTag2Node::publish_data_center(const apriltag_msgs::msg::AprilTagDetectionArray& detections, const tf2_msgs::msg::TFMessage& transforms)
@@ -316,8 +341,8 @@ void AprilTag2Node::publish_data_center(const apriltag_msgs::msg::AprilTagDetect
 			{
 				const auto& r = transforms.transforms.at( tagAreaWeights(i, 0) ).transform.rotation;
 				const Eigen::Matrix3d R = Eigen::Quaterniond(r.w, r.x, r.y, r.z).normalized().toRotationMatrix();
-				double fx_w, fy_w;
-				correctToPlatformFrame(R(0, 0), R(1, 0), fx_w, fy_w);
+				double fx_w, fy_w, fz_w;
+				correctToPlatformFrame3D(R(0, 0), R(1, 0), R(2, 0), fx_w, fy_w, fz_w);
 				// Same convention the guidance node uses for headings in this
 				// frame: forward unit vector = (sin(yaw), cos(yaw)).
 				const double tagYaw = std::atan2(fx_w, fy_w);
@@ -369,13 +394,16 @@ void AprilTag2Node::publish_data_center(const apriltag_msgs::msg::AprilTagDetect
 		detectionLog << std::to_string(detections.detections.size()) + "," + std::to_string(horiz_dist_norm) + "," + std::to_string(vision_pose2[2]) + "," + std::to_string(this->now().seconds()) + "\n";
 
 		// Rotate the (weighted-averaged) drone-body-frame estimate into the final
-		// world-aligned/NED platform-center frame — see correctToPlatformFrame().
+		// world-aligned platform-center frame, levelled with roll, pitch and yaw —
+		// see correctToPlatformFrame3D().
 		{
-			double x_corrected, y_corrected;
-			correctToPlatformFrame(vision_pose.transform.translation.x, vision_pose.transform.translation.y,
-			                       x_corrected, y_corrected);
+			double x_corrected, y_corrected, z_corrected;
+			correctToPlatformFrame3D(vision_pose.transform.translation.x, vision_pose.transform.translation.y,
+			                         vision_pose.transform.translation.z,
+			                         x_corrected, y_corrected, z_corrected);
 			vision_pose.transform.translation.x = x_corrected;
 			vision_pose.transform.translation.y = y_corrected;
+			vision_pose.transform.translation.z = z_corrected;
 		}
 
 		// checking whenever we would have anomalies in the computed errors
@@ -621,6 +649,7 @@ void AprilTag2Node::getDroneOdometry(const px4_msgs::msg::VehicleOdometry::Share
 	_drone_pose.transform.rotation.y = msg_odom->q[2];
 	_drone_pose.transform.rotation.z = msg_odom->q[3];
 
+	_drone_q_frd_ned = Eigen::Quaterniond(msg_odom->q[0], msg_odom->q[1], msg_odom->q[2], msg_odom->q[3]).normalized();
 	_drone_yaw = atan2(2.0 * (msg_odom->q[0]*msg_odom->q[3] + msg_odom->q[1]*msg_odom->q[2]), 1.0 - 2.0 * (msg_odom->q[2]*msg_odom->q[2] + msg_odom->q[3]*msg_odom->q[3])); // yaw from quaternion [w,x,y,z]
 }
 

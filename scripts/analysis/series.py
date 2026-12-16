@@ -23,6 +23,10 @@ def _arr(rows, n):
     return a.reshape(-1, n)
 
 
+# PX4 needs a moment after the first mocap sample before its estimate is valid [s].
+EST_AFTER_MOCAP_S = 3.0
+
+
 def mocap_pose_to_enu(p):
     """mocap_optitrack pose -> PX4 local NED (as mocap_px4_bridge) -> ENU."""
     return (-p.position.x, -p.position.z, -p.position.y)
@@ -242,6 +246,17 @@ def build(bag, sim_origin=None):
     s = {k: v for k, v in s.items() if v is not None}
     if g('mocap_boundaries/input_setpoint'):
         s['breach'] = {'t': np.array([t for t, m in g('mocap_boundaries/input_setpoint') if m.out_of_mocap])}
+    # Before PX4 fuses mocap its local position is meaningless (it can read
+    # kilometres away), and plots drew it as a long line to nowhere. In mocap runs
+    # keep the PX4 estimate only from shortly after the first mocap drone pose.
+    if s.get('truth') == 'mocap' and s.get('drone') is not None and len(s['drone']['t']):
+        t_fused = float(s['drone']['t'][0]) + EST_AFTER_MOCAP_S
+        for key in ('odom', 'drone_est'):
+            v = s.get(key)
+            if isinstance(v, dict) and 't' in v and len(v['t']):
+                keep = np.asarray(v['t']) >= t_fused
+                s[key] = {k: (np.asarray(a)[keep] if np.ndim(a) >= 1 and len(a) == len(v['t']) else a) for k, a in v.items()}
+
     return s
 
 
