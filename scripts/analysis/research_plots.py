@@ -312,7 +312,7 @@ def pad_motion(s, out_dir):
     return plots._save(fig, out_dir, 'pad_motion')
 
 
-def _rate(t, x, win=0.2):
+def _deriv(t, x, win=0.2):
     """Time derivative of x, smoothed over ~win s (truth poses are differentiated)."""
     t, x = np.asarray(t, float), np.asarray(x, float)
     if len(t) < 3:
@@ -396,7 +396,7 @@ def _comp_quantities(s):
     if hv0 is not None and p is not None and len(p['t']) > 2:
         hv = sc.get('heave/velocity')
         Q['heave'] = dict(label='heave velocity', unit='m/s',
-                          truth={'t': p['t'], 'v': _rate(p['t'], p['z'])},
+                          truth={'t': p['t'], 'v': _deriv(p['t'], p['z'])},
                           est={'t': hv['t'], 'v': hv['v']} if hv is not None and len(hv['t']) else None,
                           pred=pred_at_target(sc.get('heave/prediction_velocity'), 'v', lambda t, v: v),
                           input=None)
@@ -404,7 +404,7 @@ def _comp_quantities(s):
     if est is not None and len(est['t']) and pa is not None and len(pa['t']) > 2:
         for k, tk in (('x', 'roll'), ('y', 'pitch')):
             for rate in (False, True):
-                f = (lambda t, v: np.degrees(_rate(t, v))) if rate else (lambda t, v: np.degrees(v))
+                f = (lambda t, v: np.degrees(_deriv(t, v))) if rate else (lambda t, v: np.degrees(v))
                 Q[tk + ('_rate' if rate else '')] = dict(
                     label=tk + (' rate' if rate else ''), unit='deg/s' if rate else 'deg',
                     truth={'t': pa['t'], 'v': f(pa['t'], pa[tk])},
