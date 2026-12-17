@@ -3,5 +3,5 @@
 # test), so the sim exercises the same sonar coverage and camera/sonar handover.
 /**/Basic_kalman_filter_for_ultra_Sensor:
   ros__parameters:
-    min_range_m: 0.21
+    min_range_m: 0.23   # as the real drone (ultrasonic.yaml)
     max_range_m: 0.38
