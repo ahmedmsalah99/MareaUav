@@ -50,7 +50,7 @@ comp:                                              # COMP: follow the heaving pa
   COMP_HEIGHT_BASE_M:                    0.21      # Gear-to-pad clearance kept in COMP in a calm sea [m] (+ LANDING_GEAR_BELOW_CENTER_M internally).
   COMP_HEAVE_PEAK_WINDOW_S:              7.5       # Window for the heave margin's peak upward speed [s].
   COMP_HEIGHT_CAP_M:                     0.7       # COMP height = min(base + heave margin, this) [m]. Above it nothing else happens: the drone just holds at the cap. Gear clearance (+ gear internally).
-  COMP_BACKOFF_BELOW_M:                  0.17      # Gear closer to the pad than this: stop following and back off upwards [m] (+ gear internally).
+  COMP_BACKOFF_BELOW_M:                  0.16      # Gear closer to the pad than this: stop following and back off upwards [m] (+ gear internally). = where the sonar leaves its range: min reading + sonar offset - gear (0.23 + 0.09 - 0.165 = 0.155, real and sim).
   COMP_RESUME_ABOVE_M:                   0.19      # Resume following once the gear is farther than this [m] (+ gear internally).
   COMP_VEL_MATCH_ABOVE_MPS:              0.1       # When the pad rises faster than this, also match its vertical speed [m/s].
 
