@@ -90,9 +90,9 @@ void Automatic::handleCommands() {
 
         case actions::TAKE_OFF:
             // The take-off point (where a landing abort returns and lands) is
-            // taken from the TakeOff command in executeCommand(): it follows the
-            // drone until lift-off, so it is right even when this task starts
-            // before the first drone position arrives (that used to record (0,0,0)).
+            // taken from the TakeOff command in executeCommand(): it is locked
+            // when the drone is armed with a fresh pose (mocap fused by then),
+            // never from a pose that existed before arming.
             _takeoffSet = false;
             _takeoffCmd = new TakeOff(&_state,&_comm,&_actualTask);
             _actualCommand.reset(_takeoffCmd);
@@ -134,9 +134,12 @@ void Automatic::executeCommand() {
     // or a stale value left by a previous command.
     _comm.setVx(NAN);
     _comm.setVy(NAN);
+    if (_takeoffCmd) _takeoffCmd->setArmed(_armed, _poseFresh);
     this->_actualCommand->execute();
-    // Abort's take-off point: set once, when the TakeOff command locks its start point.
+    // Abort's take-off point: set when the TakeOff command locks its start point
+    // (at arming); cleared again if it unlocks (disarmed before taking off).
     double x, y, z;
+    if (_takeoffCmd && _takeoffSet && !_takeoffCmd->groundPoint(x, y, z)) _takeoffSet = false;
     if (_takeoffCmd && !_takeoffSet && _takeoffCmd->groundPoint(x, y, z)) {
         _takeoffX = x; _takeoffY = y; _takeoffZ = z;
         _takeoffSet = true;
