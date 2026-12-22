@@ -3,6 +3,7 @@
 
 MavState::MavState()
         : timestamp(0), _x(0.0), _y(0.0), _z(0.0), _vx(0.0), _vy(0.0), _vz(0.0), _yaw(0.0),_type(type::POSITION) {
+    IsValid = false;   // set true by whoever fills it (e.g. AutomaticNode on odometry)
 
     _orientation.setIdentity();
 }

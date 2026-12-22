@@ -55,6 +55,10 @@ public:
 
   void setState(MavState pose);
 
+  /// PX4 arming state and drone-pose freshness: the take-off locks its start point
+  /// when armed with a fresh pose, and releases it only when disarmed.
+  void setArmed(bool armed, bool poseFresh) { _armed = armed; _poseFresh = poseFresh; }
+
   /**
    * @brief Such method sets the actual state of the platform
    * @param pose MavState Object
@@ -141,6 +145,7 @@ public:
   /// Take-off point (where the last TAKE_OFF task started), handed to the
   /// Lander so a landing abort can return and land there.
   bool   _takeoffSet = false;
+  bool   _armed = false, _poseFresh = false;
   TakeOff* _takeoffCmd = nullptr;   // the running TAKE_OFF command (owned by _actualCommand), else null
   double _takeoffX = 0.0, _takeoffY = 0.0, _takeoffZ = 0.0;
 
