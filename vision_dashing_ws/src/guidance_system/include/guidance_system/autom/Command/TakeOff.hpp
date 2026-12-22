@@ -8,7 +8,7 @@
 #include "Command.hpp"
 #include "common/conversions.h"
 
-#include <algorithm>
+#include <cmath>
 #include <limits>
 
 /** @ingroup Automatic
@@ -39,11 +39,8 @@ private:
 
     double _yawin;
 
-    // x/y/yaw follow the drone while it is still on the ground and freeze once it is
-    // kLiftOffM above the lowest height seen: the task can arrive at start-up, before
-    // any drone position (then (0,0)) or before arming, so the first tick is not a
-    // safe moment to take the hold point.
-    static constexpr double kLiftOffM = 0.10;
+    // Hold point and ground point, taken once from the first valid drone pose of the task
+    // (see takeoff()): the drone is held there from the start, near the ground too.
     bool   _xyLocked = false;
     double _zGround  = std::numeric_limits<double>::infinity();
 
@@ -54,21 +51,22 @@ private:
      */
 
     void takeoff() {
-        //Save initial state if we have a new task
         if (_newTask) {
             _xyLocked = false;
-            _zGround  = std::numeric_limits<double>::infinity();
             _newTask  = false;
         }
+        // Lock the hold point (x/y/yaw) and the ground point (z) once, on the first tick
+        // with a valid drone pose, and hold it from then on. The task can arrive at
+        // start-up before any drone position: until the pose is valid the setpoint
+        // follows the state (nothing is sent to a place the drone never was).
         if (!_xyLocked) {
             _xin   = _state->getX();
             _yin   = _state->getY();
             _yawin = _state->getYawFromQuat();
-            _zGround = std::min(_zGround, _state->getZ());
-            if (_state->getZ() > _zGround + kLiftOffM) _xyLocked = true;   // lifted off: hold here
+            _zGround = _state->getZ();
+            if (_state->IsValid && std::isfinite(_xin) && std::isfinite(_yin) && std::isfinite(_zGround))
+                _xyLocked = true;
         }
-
-        //Take off procedure
         _comm->setType(MavState::type::POSITION);
         double height = _actualTask->params[0];
 
@@ -88,7 +86,7 @@ public:
     TakeOff(MavState *_state, MavState *_comm,exec::task *_actualTask) :
             Command(_state, _comm, _actualTask){}
 
-    /** Where the drone left the ground, once it has lifted off (x/y locked). */
+    /** Where the take-off started (first valid pose of the task), once locked. */
     bool groundPoint(double& x, double& y, double& z) const {
         if (!_xyLocked) return false;
         x = _xin; y = _yin; z = _zGround;

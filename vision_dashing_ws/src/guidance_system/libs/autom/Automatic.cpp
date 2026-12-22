@@ -135,7 +135,7 @@ void Automatic::executeCommand() {
     _comm.setVx(NAN);
     _comm.setVy(NAN);
     this->_actualCommand->execute();
-    // Abort's take-off point: set once, when the TakeOff command locks x/y at lift-off.
+    // Abort's take-off point: set once, when the TakeOff command locks its start point.
     double x, y, z;
     if (_takeoffCmd && !_takeoffSet && _takeoffCmd->groundPoint(x, y, z)) {
         _takeoffX = x; _takeoffY = y; _takeoffZ = z;
