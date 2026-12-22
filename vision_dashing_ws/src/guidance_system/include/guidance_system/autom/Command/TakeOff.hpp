@@ -8,7 +8,7 @@
 #include "Command.hpp"
 #include "common/conversions.h"
 
-#include <algorithm>
+#include <cmath>
 #include <limits>
 
 /** @ingroup Automatic
@@ -39,11 +39,13 @@ private:
 
     double _yawin;
 
-    // x/y/yaw follow the drone while it is still on the ground and freeze once it is
-    // kLiftOffM above the lowest height seen: the task can arrive at start-up, before
-    // any drone position (then (0,0)) or before arming, so the first tick is not a
-    // safe moment to take the hold point.
-    static constexpr double kLiftOffM = 0.10;
+    // Start point: x/y/yaw (hold) and z (ground point for the abort), locked once
+    // when the drone is armed with a fresh pose (set by Automatic each tick) and
+    // held until disarmed (a pose dropout in the air does not release it). While
+    // disarmed the setpoint follows the drone (motors off, harmless), so the point is
+    // never taken from a pose before arming (before mocap was fused, or (0,0,0)).
+    bool   _armed     = false;
+    bool   _poseFresh = false;
     bool   _xyLocked = false;
     double _zGround  = std::numeric_limits<double>::infinity();
 
@@ -54,21 +56,18 @@ private:
      */
 
     void takeoff() {
-        //Save initial state if we have a new task
         if (_newTask) {
             _xyLocked = false;
-            _zGround  = std::numeric_limits<double>::infinity();
             _newTask  = false;
         }
+        if (!_armed) _xyLocked = false;        // disarmed: follow, lock again at the next arming
         if (!_xyLocked) {
-            _xin   = _state->getX();
-            _yin   = _state->getY();
-            _yawin = _state->getYawFromQuat();
-            _zGround = std::min(_zGround, _state->getZ());
-            if (_state->getZ() > _zGround + kLiftOffM) _xyLocked = true;   // lifted off: hold here
+            _xin     = _state->getX();
+            _yin     = _state->getY();
+            _yawin   = _state->getYawFromQuat();
+            _zGround = _state->getZ();
+            if (_armed && _poseFresh) _xyLocked = true;   // armed, fresh pose: hold this point
         }
-
-        //Take off procedure
         _comm->setType(MavState::type::POSITION);
         double height = _actualTask->params[0];
 
@@ -85,10 +84,13 @@ private:
 
 
 public:
+    /** Set by Automatic each tick: PX4 arming state and drone-pose freshness. */
+    void setArmed(bool armed, bool poseFresh) { _armed = armed; _poseFresh = poseFresh; }
+
     TakeOff(MavState *_state, MavState *_comm,exec::task *_actualTask) :
             Command(_state, _comm, _actualTask){}
 
-    /** Where the drone left the ground, once it has lifted off (x/y locked). */
+    /** Where the take-off started (pose at arming), once locked. */
     bool groundPoint(double& x, double& y, double& z) const {
         if (!_xyLocked) return false;
         x = _xin; y = _yin; z = _zGround;

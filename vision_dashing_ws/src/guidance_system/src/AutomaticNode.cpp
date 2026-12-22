@@ -16,6 +16,7 @@
 #include <px4_msgs/msg/sensor_gps.hpp>
 #include <px4_msgs/msg/sensor_combined.hpp>
 #include <px4_msgs/msg/vehicle_command.hpp>
+#include <px4_msgs/msg/vehicle_status.hpp>
 #include <nav_msgs/msg/odometry.hpp>
 #include <geometry_msgs/msg/transform_stamped.hpp>
 #include <geometry_msgs/msg/vector3_stamped.hpp>
@@ -208,6 +209,13 @@ public:
       "fmu/out/sensor_combined", px4_qos,
       std::bind(&AutomaticNode::onDroneAccel, this, std::placeholders::_1));
 
+    // PX4 arming state: the take-off locks its start point (x/y/yaw/ground) when armed.
+    vehicle_status_sub_ = create_subscription<px4_msgs::msg::VehicleStatus>(
+      "fmu/out/vehicle_status_v1", px4_qos,   // PX4 1.16: VehicleStatus MESSAGE_VERSION 1 -> _v1 topic
+      [this](const px4_msgs::msg::VehicleStatus::SharedPtr msg) {
+        armed_ = (msg->arming_state == px4_msgs::msg::VehicleStatus::ARMING_STATE_ARMED);
+      });
+
     // ── Sensor-staleness timer (1 Hz — matches the original 1-second Duration) ──
     //
     // In the LCM loop the "else { if isExpired() }" branches ran on every loop
@@ -296,6 +304,10 @@ private:
     }
 
     // std::cout << "executing commands" << std::endl;
+    // Armed + fresh drone pose (< 0.5 s): the take-off locks its start point at that moment.
+    const bool poseFresh = drone_pose_.IsValid && last_odom_time_.nanoseconds() != 0 &&
+                           (this->now() - last_odom_time_).seconds() < 0.5;
+    autom_.setArmed(armed_, poseFresh);
     // Tick the active command's state machine.
     autom_.executeCommand();
 
@@ -419,6 +431,7 @@ private:
   void onVisionPos(const px4_msgs::msg::VehicleOdometry::SharedPtr msg)
   {
     mavStateFromOdom(*msg, drone_pose_);
+    last_odom_time_ = this->now();
     // Push fresh drone pose into Automatic every time it arrives, just as the
     // original did with autom_.setState() at the top of its loop.
     autom_.setState(drone_pose_);
@@ -768,6 +781,9 @@ private:
   rclcpp::Subscription<std_msgs::msg::Float64>::SharedPtr               heave_pred_vel_comp_sub_;
   rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr                pad_imu_sub_;
   rclcpp::Subscription<px4_msgs::msg::SensorCombined>::SharedPtr   drone_accel_sub_;
+  rclcpp::Subscription<px4_msgs::msg::VehicleStatus>::SharedPtr    vehicle_status_sub_;
+  bool         armed_ = false;
+  rclcpp::Time last_odom_time_{0, 0, RCL_ROS_TIME};
 };
 
 // ─────────────────────────── main ───────────────────────────────────────────
