@@ -211,7 +211,7 @@ public:
 
     // PX4 arming state: the take-off locks its start point (x/y/yaw/ground) when armed.
     vehicle_status_sub_ = create_subscription<px4_msgs::msg::VehicleStatus>(
-      "fmu/out/vehicle_status", px4_qos,
+      "fmu/out/vehicle_status_v1", px4_qos,   // PX4 1.16: VehicleStatus MESSAGE_VERSION 1 -> _v1 topic
       [this](const px4_msgs::msg::VehicleStatus::SharedPtr msg) {
         armed_ = (msg->arming_state == px4_msgs::msg::VehicleStatus::ARMING_STATE_ARMED);
       });
