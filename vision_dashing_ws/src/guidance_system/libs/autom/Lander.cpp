@@ -160,6 +160,7 @@ void Lander::initStateMachine() {
 	_spSeeded    = false;   // re-seed the XY platform-hold filter on (re)init
 	_platformMaxZSeeded = false;   // re-seed the tracked platform peak-Z for a fresh attempt
 	_platformMaxZStamp  = 0;
+	_initHoldSet        = false;
 	_compTracking = true;   // COMP starts in tracking mode
 	_holdZIntActive = false;
 	_landingGo    = false;  // GO/NO-GO window
@@ -1266,6 +1267,22 @@ bool Lander::setDroneInFront()
   // scalar that getYaw() reads. The slope direction was therefore pinned to the
   // Y axis regardless of the platform's real heading.
   double yaw_plat = _platformVision.getYaw();
+
+  // No target without the pad. Until the first valid pad frame of this attempt (or
+  // while vision is stale), _platformVision is the drone's own position plus an old or
+  // zero offset: the target became drone height + holdHeight + gain (lab: 3.4 m, capped
+  // by the geofence at 2.5 m) and gain metres from the drone. Hold where we are instead.
+  if (!_platformMaxZSeeded || !_platformVision.IsValid) {
+    if (!_initHoldSet) {
+      _initHoldX = _state.getX(); _initHoldY = _state.getY(); _initHoldZ = _state.getZ();
+      _initHoldSet = true;
+    }
+    _setPoint.setPosition(_initHoldX, _initHoldY, _initHoldZ);
+    _setPoint.setType(MavState::type::POSITION);
+    _approachSettleTimer = 0.0;
+    return false;
+  }
+  _initHoldSet = false;
 
   if (!(yaw_plat >= -PI && yaw_plat < PI))
   {
