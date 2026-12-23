@@ -281,6 +281,7 @@ public:
 	this->UltrasonicDataUpdated = m.UltrasonicDataUpdated;
 
 	this->visionFrameStampUs = m.visionFrameStampUs;
+	this->droneZAtFrame = m.droneZAtFrame;
 
 	}
 
@@ -296,6 +297,8 @@ public:
      * Lander::updatePlatformVision() detect genuinely new frames. 0 = unset.
      */
     long int visionFrameStampUs = 0;
+    // Vision only: the drone's height when this camera frame was captured (NaN if unknown).
+    double droneZAtFrame = NAN;
 	
     /**
      *Bool variable to check if vision data are updated.
