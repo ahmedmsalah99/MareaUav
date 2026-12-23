@@ -447,6 +447,7 @@ private:
     // is observed, never lower.
     double _platformMaxZ = 0.0;
     bool   _platformMaxZSeeded = false;
+    long int _platformMaxZStamp = 0;   // vision frame last used for _platformMaxZ
 
     /**
      * @brief Rebuilds _platformVision from the drone state + vision offset.

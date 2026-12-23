@@ -336,6 +336,7 @@ public:
     // the angle from the apriltag reference tag's (TAG5) x-axis to the
     // boat's bow. Calibrate in sim from the [PLATYAW] log (est vs truthConv).
     double padEstYawOffset;
+    bool   initFacePad;     // INIT: point the drone AT the pad (pad heading + 180 deg) instead of along it
 
     // Pad yaw filter: time constant [s] of the low-pass on the tag yaw, and
     // the largest jump [rad] from the filtered value a single frame may make

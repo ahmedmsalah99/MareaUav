@@ -159,6 +159,7 @@ void Lander::initStateMachine() {
 	_prevState   = 0;
 	_spSeeded    = false;   // re-seed the XY platform-hold filter on (re)init
 	_platformMaxZSeeded = false;   // re-seed the tracked platform peak-Z for a fresh attempt
+	_platformMaxZStamp  = 0;
 	_compTracking = true;   // COMP starts in tracking mode
 	_holdZIntActive = false;
 	_landingGo    = false;  // GO/NO-GO window
@@ -1204,11 +1205,21 @@ void Lander::updatePlatformVision() {
   // setDroneInFront() for the INIT standoff altitude instead of the live pz,
   // so that target doesn't track the pad's instantaneous heave. Reset in
   // initStateMachine() at the start of each fresh attempt.
-  if (visionOk) {
-    if (!_platformMaxZSeeded || pz > _platformMaxZ) {
-      _platformMaxZ = pz;
+  //
+  // Once per NEW camera frame only (not every 20 ms tick in between), and with the camera
+  // height paired with the drone height AT CAPTURE TIME: pz uses the drone height now, so
+  // while the drone climbs a delayed camera distance makes the pad look higher by
+  // climb speed x delay -- with the max latch that ran away (INIT target 1.9 -> 2.45 m).
+  // Below the camera->sonar handover the sonar is fresh, so pz is used as is.
+  if (visionOk && _VisionPose.visionFrameStampUs != _platformMaxZStamp) {
+    double pzFrame = pz;
+    if (switchSensor && std::isfinite(_VisionPose.droneZAtFrame))
+      pzFrame = _VisionPose.droneZAtFrame + _verticalErr;
+    if (!_platformMaxZSeeded || pzFrame > _platformMaxZ) {
+      _platformMaxZ = pzFrame;
     }
     _platformMaxZSeeded = true;
+    _platformMaxZStamp  = _VisionPose.visionFrameStampUs;
   }
 
   // Vision estimate vs the ground-truth topic, side by side, for verification.
@@ -1268,7 +1279,15 @@ bool Lander::setDroneInFront()
   // inverse of yawToQuaternion). So the native yaw PX4 actually receives is
   // -_yaw_des; to converge the drone's native yaw on yaw_plat we must command
   // the negation.
-  setYaw(-yaw_plat);
+  // INIT_FACE_PAD: point the drone AT the pad (the INIT point is in front of the pad's
+  // bow, so facing the pad = pad heading + 180 deg) instead of along the pad's heading.
+  // Same INIT point either way; only the commanded heading differs.
+  double yaw_face = yaw_plat;
+  if (param.initFacePad) {
+    yaw_face += PI;
+    while (yaw_face >= PI) yaw_face -= 2.0 * PI;
+  }
+  setYaw(-yaw_face);
 
   // getting also the distance from the center the drone has to keep once positioned,
   // passed from file; it also must be not less than 0.
