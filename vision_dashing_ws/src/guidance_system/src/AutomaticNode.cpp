@@ -432,6 +432,10 @@ private:
   {
     mavStateFromOdom(*msg, drone_pose_);
     last_odom_time_ = this->now();
+    // Drone-height history, so a camera frame can be paired with the height at its capture time.
+    drone_z_hist_.emplace_back(last_odom_time_.seconds(), drone_pose_.getZ());
+    while (!drone_z_hist_.empty() && drone_z_hist_.front().first < last_odom_time_.seconds() - 3.0)
+      drone_z_hist_.pop_front();
     // Push fresh drone pose into Automatic every time it arrives, just as the
     // original did with autom_.setState() at the top of its loop.
     autom_.setState(drone_pose_);
@@ -472,6 +476,7 @@ private:
       rclcpp::Time stamp(msg->header.stamp, get_clock()->get_clock_type());
       if (stamp.nanoseconds() == 0) stamp = this->now();
       vision_system_.visionFrameStampUs = stamp.nanoseconds() / 1000;
+      vision_system_.droneZAtFrame = droneZAt(stamp.seconds());
     }
     vision_system_.setVx(0.0);
     vision_system_.setVy(0.0);
@@ -711,6 +716,23 @@ private:
   Automatic   autom_;
 
   MavState    drone_pose_;
+  std::deque<std::pair<double, double>> drone_z_hist_;   // (receive time [s], drone z [m]), last 3 s
+
+  // Drone height at time t (linear interpolation in the history); NaN if t is older than the history.
+  double droneZAt(double t) const
+  {
+    if (drone_z_hist_.empty() || t < drone_z_hist_.front().first) return NAN;
+    if (t >= drone_z_hist_.back().first) return drone_z_hist_.back().second;
+    for (size_t i = 1; i < drone_z_hist_.size(); ++i) {
+      const auto& a = drone_z_hist_[i - 1];
+      const auto& b = drone_z_hist_[i];
+      if (t <= b.first) {
+        const double dt = b.first - a.first;
+        return dt > 1e-9 ? a.second + (b.second - a.second) * (t - a.first) / dt : b.second;
+      }
+    }
+    return drone_z_hist_.back().second;
+  }
   MavState    platform_state_;
   MavState    vision_system_;
   MavState    vision_rescue_;

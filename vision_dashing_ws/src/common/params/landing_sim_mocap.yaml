@@ -43,6 +43,7 @@ pad_estimate:                                      # PAD ESTIMATE FROM VISION
   PAD_EST_VEL_FILTER_TAU_S:              10.0      # Time constant of the pad velocity filter [s]. Long, so deck roll/pitch sway is not read as boat motion.
   PAD_EST_VEL_MAX_MPS:                   1.0       # Pad velocity estimates faster than this are treated as noise and clipped [m/s].
   PAD_EST_YAW_OFFSET_RAD:                1.57      # Angle from the reference apriltag's (TAG5) x-axis to the boat's bow [rad].
+  INIT_FACE_PAD:                         0         # INIT: 1 = drone faces the pad (pad heading + 180 deg), 0 = faces along the pad heading (away from the pad).
 
 height_sensors:                                    # HEIGHT SENSORS
   # Vertical distance from each height sensor to the drone's centre (reference point) [m], positive when the sensor is BELOW the centre.
