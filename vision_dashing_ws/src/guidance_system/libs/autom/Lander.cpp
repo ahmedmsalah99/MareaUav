@@ -1080,8 +1080,14 @@ void Lander::updatePlatformVision() {
   // Z deliberately uses _verticalErr rather than _VisionPose.getZ(): that is
   // the offset-corrected, sensor-selected vertical, so the platform Z derived
   // here is exactly consistent with downDist.
-  const double px = _state.getX() + _VisionPose.getX();
-  const double py = _state.getY() + _VisionPose.getY();
+  // x/y: the camera offset is paired with the drone position AT CAPTURE TIME when known
+  // (AutomaticNode's position history). With the position NOW, a moving drone made the pad
+  // look shifted along the motion by speed x camera delay (lab run: INIT point ~0.25 m
+  // past where it should be). Falls back to the current position (e.g. in sim, where the
+  // camera stamps use simulated time).
+  const bool frameXY = std::isfinite(_VisionPose.droneXAtFrame) && std::isfinite(_VisionPose.droneYAtFrame);
+  const double px = (frameXY ? _VisionPose.droneXAtFrame : _state.getX()) + _VisionPose.getX();
+  const double py = (frameXY ? _VisionPose.droneYAtFrame : _state.getY()) + _VisionPose.getY();
   const double pz = _state.getZ() + _verticalErr;
 
   // Velocity: differentiate the pad's world position (px, py), ONLY when a new

@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cmath>
 #include <deque>
+#include <array>
 #include <iostream>
 #include <memory>
 #include <string>
@@ -432,10 +433,10 @@ private:
   {
     mavStateFromOdom(*msg, drone_pose_);
     last_odom_time_ = this->now();
-    // Drone-height history, so a camera frame can be paired with the height at its capture time.
-    drone_z_hist_.emplace_back(last_odom_time_.seconds(), drone_pose_.getZ());
-    while (!drone_z_hist_.empty() && drone_z_hist_.front().first < last_odom_time_.seconds() - 3.0)
-      drone_z_hist_.pop_front();
+    // Drone-position history, so a camera frame can be paired with the position at its capture time.
+    drone_hist_.push_back({last_odom_time_.seconds(), drone_pose_.getX(), drone_pose_.getY(), drone_pose_.getZ()});
+    while (!drone_hist_.empty() && drone_hist_.front()[0] < last_odom_time_.seconds() - 3.0)
+      drone_hist_.pop_front();
     // Push fresh drone pose into Automatic every time it arrives, just as the
     // original did with autom_.setState() at the top of its loop.
     autom_.setState(drone_pose_);
@@ -476,7 +477,10 @@ private:
       rclcpp::Time stamp(msg->header.stamp, get_clock()->get_clock_type());
       if (stamp.nanoseconds() == 0) stamp = this->now();
       vision_system_.visionFrameStampUs = stamp.nanoseconds() / 1000;
-      vision_system_.droneZAtFrame = droneZAt(stamp.seconds());
+      const std::array<double, 3> p = dronePosAt(stamp.seconds());
+      vision_system_.droneXAtFrame = p[0];
+      vision_system_.droneYAtFrame = p[1];
+      vision_system_.droneZAtFrame = p[2];
     }
     vision_system_.setVx(0.0);
     vision_system_.setVy(0.0);
@@ -716,22 +720,25 @@ private:
   Automatic   autom_;
 
   MavState    drone_pose_;
-  std::deque<std::pair<double, double>> drone_z_hist_;   // (receive time [s], drone z [m]), last 3 s
+  std::deque<std::array<double, 4>> drone_hist_;   // (receive time [s], x, y, z [m]), last 3 s
 
-  // Drone height at time t (linear interpolation in the history); NaN if t is older than the history.
-  double droneZAt(double t) const
+  // Drone position at time t (linear interpolation in the history); NaN if t is older than the history.
+  std::array<double, 3> dronePosAt(double t) const
   {
-    if (drone_z_hist_.empty() || t < drone_z_hist_.front().first) return NAN;
-    if (t >= drone_z_hist_.back().first) return drone_z_hist_.back().second;
-    for (size_t i = 1; i < drone_z_hist_.size(); ++i) {
-      const auto& a = drone_z_hist_[i - 1];
-      const auto& b = drone_z_hist_[i];
-      if (t <= b.first) {
-        const double dt = b.first - a.first;
-        return dt > 1e-9 ? a.second + (b.second - a.second) * (t - a.first) / dt : b.second;
+    const std::array<double, 3> none{NAN, NAN, NAN};
+    if (drone_hist_.empty() || t < drone_hist_.front()[0]) return none;
+    const auto& last = drone_hist_.back();
+    if (t >= last[0]) return {last[1], last[2], last[3]};
+    for (size_t i = 1; i < drone_hist_.size(); ++i) {
+      const auto& a = drone_hist_[i - 1];
+      const auto& b = drone_hist_[i];
+      if (t <= b[0]) {
+        const double dt = b[0] - a[0];
+        const double f  = dt > 1e-9 ? (t - a[0]) / dt : 1.0;
+        return {a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, a[3] + (b[3] - a[3]) * f};
       }
     }
-    return drone_z_hist_.back().second;
+    return {last[1], last[2], last[3]};
   }
   MavState    platform_state_;
   MavState    vision_system_;
