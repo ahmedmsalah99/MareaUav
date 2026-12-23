@@ -511,20 +511,10 @@ void AprilTag2Node::publish_data_center(const apriltag_msgs::msg::AprilTagDetect
 		}
 		
 		// _handler.publish("apriltag_vision_system",&vision_pose);
-		// A NaN pose (e.g. all tag weights zero) is not published at all. It used to go out
-		// as -1.0, which the guidance read as a real 1 m camera distance: one such frame
-		// put the pad ~0.65 m too high and lifted the INIT height for the whole attempt.
-		if (!std::isfinite(vision_pose.transform.translation.x) ||
-		    !std::isfinite(vision_pose.transform.translation.y) ||
-		    !std::isfinite(vision_pose.transform.translation.z)) {
-			RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 1000,
-				"[vision] invalid (NaN) platform pose: frame not published");
-			return;
-		}
 		geometry_msgs::msg::TransformStamped msg_tf;
-		const double fx = vision_pose.transform.translation.x;
-		const double fy = vision_pose.transform.translation.y;
-		const double fz = vision_pose.transform.translation.z;
+		const double fx = std::isnan(vision_pose.transform.translation.x) ? -1.0 : vision_pose.transform.translation.x;
+		const double fy = std::isnan(vision_pose.transform.translation.y) ? -1.0 : vision_pose.transform.translation.y;
+		const double fz = std::isnan(vision_pose.transform.translation.z) ? -1.0 : vision_pose.transform.translation.z;
 
 		// ── Validity detection: max velocity + shaking ──────────────────────────
 		// Computed and logged (RCLCPP_WARN) but not currently published -- see
