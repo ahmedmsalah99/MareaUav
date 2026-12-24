@@ -1183,10 +1183,12 @@ void Lander::updatePlatformVision() {
   _platformVision.setVy(_platVisFiltVy);
   // Low-pass the tag yaw (it is noisy when the tag is far or seen at an
   // angle, and the drone's yaw setpoint follows it directly in INIT).
-  // Seeded from the drone's own heading so the first frame cannot turn it;
-  // updated only on new frames; single frames that jump too far are ignored.
-  if (!_padYawSeeded) {
-    _padYawFilt = _state.getYawFromQuat();
+  // Seeded from the first valid pad frame. It used to be seeded from the drone's
+  // own heading; with INIT_FACE_PAD (+180 deg) that commanded a half turn before
+  // the pad was ever seen, and the real frames were then rejected as jumps.
+  // Single frames that jump too far are ignored.
+  if (!_padYawSeeded && visionOk) {
+    _padYawFilt = platYaw;
     _padYawSeeded = true;
     _padYawRejectRun = 0;
   }
