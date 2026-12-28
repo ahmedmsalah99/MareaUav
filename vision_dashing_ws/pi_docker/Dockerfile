@@ -16,3 +16,10 @@ RUN git clone --depth 1 -b ${WIRINGPI_REF} https://github.com/WiringPi/WiringPi.
     && cd /tmp/WiringPi && ./build debian \
     && apt-get install -y ./debian-template/wiringpi_*.deb \
     && rm -rf /tmp/WiringPi
+
+# Ubuntu 22.04's CMake 3.22 fails at random under arm64 emulation: find_library() misses
+# libraries that are there ("... exports the library 'rcutils' which couldn't be found").
+# 3.28 doesn't; pip puts it in /usr/local/bin, ahead of the system one.
+RUN apt-get update && apt-get install -y --no-install-recommends python3-pip \
+    && pip3 install --no-cache-dir cmake==3.28.4 \
+    && rm -rf /var/lib/apt/lists/*
