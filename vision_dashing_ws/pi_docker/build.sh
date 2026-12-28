@@ -35,9 +35,14 @@ case "${M2M_MODE:-1}" in
     *)   SUFFIX= ;;
 esac
 
+# guidance_system's StateMachine and miniPID libraries write to src/guidance_system/build.
+# The source is mounted read-only, so that folder gets its own output folder in pi_out.
+mkdir -p "$WS/src/guidance_system/build" "$WS/pi_out/guidance_libs$SUFFIX"
+
 docker run --rm --platform linux/arm64 --user "$(id -u):$(id -g)" -e HOME=/tmp \
     -e M2M_MODE="${M2M_MODE:-1}" -e MAKEFLAGS="-j${JOBS:-2}" -e WORKERS="${WORKERS:-2}" -e SUFFIX="$SUFFIX" \
-    -v "$WS/pi_out:$PI_WS" -v "$WS/src:$PI_WS/src:ro" -w "$PI_WS" "$IMAGE" \
+    -v "$WS/pi_out:$PI_WS" -v "$WS/src:$PI_WS/src:ro" \
+    -v "$WS/pi_out/guidance_libs$SUFFIX:$PI_WS/src/guidance_system/build" -w "$PI_WS" "$IMAGE" \
     bash -c 'source /opt/ros/humble/setup.bash && colcon build \
         --base-paths src --build-base "build$SUFFIX" --install-base "install$SUFFIX" \
         --parallel-workers "$WORKERS" --event-handlers status- console_direct+ \

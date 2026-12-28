@@ -3,3 +3,4 @@ tarmem/SImSeaStates/
 vision_dashing_ws/pi_out/
 vision_dashing_ws/build_sim/
 vision_dashing_ws/install_sim/
+vision_dashing_ws/src/guidance_system/build/
