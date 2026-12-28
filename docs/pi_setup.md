@@ -4,6 +4,8 @@ The Pi runs the whole ROS 2 side in the lab: mocap client, bridges, AprilTag, so
 guidance, the Micro XRCE-DDS Agent (link to PX4) and the bag recorder.
 Follow the steps **in order**. (The development PC is set up in [simulation.md](simulation.md).)
 
+Testing the Pi with a simulated drone: [hitl.md](hitl.md).
+
 ## 1. Ubuntu image
 Flash **Ubuntu Server 22.04 LTS (64-bit)** with Raspberry Pi Imager. In the Imager's
 settings, before writing: hostname `pi`, user `pi` (+ password), your Wi-Fi, **enable SSH**.
