@@ -189,6 +189,26 @@ MAKEFLAGS=-j1 colcon build --parallel-workers 1 \
 * After editing a yaml, launch or mission file, rebuild the package that installs it (the
   landing yaml files and missions: `guidance_system`).
 
+### Building on a PC instead (Docker)
+The Pi is `arm64`; `vision_dashing_ws/pi_docker/` builds the workspace for it on a PC with
+Docker, in an emulated Ubuntu 22.04 / ROS 2 Humble container.
+```bash
+cd <repo>/vision_dashing_ws
+git submodule update --init --depth 1               # px4_msgs
+./pi_docker/build.sh                                # all packages (M2M_MODE=1; 2 = sea)
+./pi_docker/build.sh --packages-select guidance_system
+```
+* Emulation is slow, mainly the first `px4_msgs` build. `pi_out/build` is kept, so later
+  builds only recompile what changed.
+* Copy the result to the Pi (stop the launch first), then run section 12 again if
+  `time_synchro_gps_sys` or `px4_msgs` was rebuilt:
+  ```bash
+  rsync -a --delete pi_out/install/ pi@<pi-address>:/home/pi/MareaUav/vision_dashing_ws/install/
+  ```
+  Only do this after a full build: `--delete` removes packages that are not in `pi_out`.
+* The PC and the Pi must use the same source commit, and the Pi's ROS packages should be up
+  to date (`sudo apt upgrade`).
+
 ## 12. GPS clock: `time_synchro_gps_sys` (after every build of it)
 The Pi has no battery clock; `time_synchro_gps_sys` sets it from PX4's GPS time, then exits.
 It needs a capability instead of sudo, and the ROS libraries registered with the system
