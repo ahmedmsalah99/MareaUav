@@ -448,6 +448,8 @@ private:
     double _platformMaxZ = 0.0;
     bool   _platformMaxZSeeded = false;
     long int _platformMaxZStamp = 0;   // vision frame last used for _platformMaxZ
+    bool   _initHoldSet = false;         // INIT without a pad: hold this point
+    double _initHoldX = 0.0, _initHoldY = 0.0, _initHoldZ = 0.0;
 
     /**
      * @brief Rebuilds _platformVision from the drone state + vision offset.

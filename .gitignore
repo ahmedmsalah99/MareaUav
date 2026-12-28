@@ -2,3 +2,4 @@ tarmem/
 Firmware/
 __pycache__/
 tarmem/SImSeaStates/
+vision_dashing_ws/pi_out/
