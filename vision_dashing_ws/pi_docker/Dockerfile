@@ -23,3 +23,7 @@ RUN git clone --depth 1 -b ${WIRINGPI_REF} https://github.com/WiringPi/WiringPi.
 RUN apt-get update && apt-get install -y --no-install-recommends python3-pip \
     && pip3 install --no-cache-dir cmake==3.28.4 \
     && rm -rf /var/lib/apt/lists/*
+
+# ros-humble-apriltag puts its library in lib/aarch64-linux-gnu, but its apriltag.pc says
+# lib/, so linking fails with "cannot find -lapriltag". Make it findable where .pc says.
+RUN ln -sf aarch64-linux-gnu/libapriltag.so /opt/ros/humble/lib/libapriltag.so
