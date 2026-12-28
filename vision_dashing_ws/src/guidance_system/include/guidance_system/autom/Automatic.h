@@ -2,7 +2,6 @@
 #define AUTOMATIC_H
 #include <iostream>
 #include <memory>
-#include "lcm_messages/geometry/pose.hpp"
 #include "lcm_messages/exec/task.hpp"
 #include "lcm_messages/exec/release_payload.hpp"
 #include "common/MavState.h"

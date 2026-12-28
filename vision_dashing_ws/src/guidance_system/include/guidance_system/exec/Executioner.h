@@ -1,11 +1,9 @@
 #ifndef EXECUTIONER_H
 #define EXECUTIONER_H
-#include "lcm_messages/geometry/pose.hpp"
 #include "lcm_messages/exec/task.hpp"
 #include "lcm_messages/exec/safety.hpp"
 #include "lcm_messages/exec/safety_ack.hpp"
 #include "lcm_messages/exec/release_payload.hpp"
-#include "lcm_messages/exec/plat_task_status.hpp"
 #include <string>
 #include "common/MavState.h"
 #include "common/common.h"
