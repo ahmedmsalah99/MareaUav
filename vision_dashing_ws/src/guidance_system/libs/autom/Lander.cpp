@@ -138,7 +138,7 @@ void Lander::initStateMachine() {
 	print = 0;
 
   _hovering = false;
-  _padYawSeeded = false;   // the pad yaw filter restarts from the drone heading
+  _padYawSeeded = false;   // the pad yaw filter restarts from the next pad frame
 
 	_resetMachine = false;
   //reset variables
@@ -1187,6 +1187,9 @@ void Lander::updatePlatformVision() {
   // own heading; with INIT_FACE_PAD (+180 deg) that commanded a half turn before
   // the pad was ever seen, and the real frames were then rejected as jumps.
   // Single frames that jump too far are ignored.
+  // A lost pad makes the filtered heading stale: start again from the next frame,
+  // so a good new frame isn't rejected as a jump against it.
+  if (!visionOk) _padYawSeeded = false;
   if (!_padYawSeeded && visionOk) {
     _padYawFilt = platYaw;
     _padYawSeeded = true;
@@ -1281,6 +1284,9 @@ bool Lander::setDroneInFront()
     }
     _setPoint.setPosition(_initHoldX, _initHoldY, _initHoldZ);
     _setPoint.setType(MavState::type::POSITION);
+    // Keep the heading the drone has now until the pad says otherwise
+    // (commanded = -measured, see below).
+    setYaw(-_state.getYawFromQuat());
     _approachSettleTimer = 0.0;
     return false;
   }
