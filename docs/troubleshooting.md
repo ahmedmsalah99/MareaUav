@@ -84,7 +84,7 @@ the library looks for tag outlines: `1.0` = full size, `2.0` = half size in each
 
 | file | used by | `decimate` |
 |---|---|---|
-| `apriltag_sim.yaml` | sim, sim mocap, Pi-in-the-loop | `1.0` |
+| `apriltag_sim.yaml` | sim, sim mocap, Pi-in-the-loop | `2.0` |
 | `apriltag_mocap.yaml`, `apriltag_hw.yaml` | lab and drone | `2.0` |
 
 **Why `0.0` failed.** The smallest tag width the library accepts is computed as
@@ -104,11 +104,15 @@ So the same code and config worked on the PC and found nothing on the Pi. The la
 configs use `2.0`, so the Pi had never run `0.0` before Pi-in-the-loop. Reproduced under
 arm64 emulation: `0.0` found 0 of 12 test tags, `1.0` found 12 of 12. **Never set `0`.**
 
-**Why `1.0` works.** 8 / 1 = 8 pixels, a normal limit on both CPUs, and the image is used
+**Why `1.0` detects.** 8 / 1 = 8 pixels, a normal limit on both CPUs, and the image is used
 at full size (what `0.0` did by accident on the PC).
 
-**Gaps in detection are a separate thing.** In one Pi-in-the-loop run the Pi processed only
-about 1.7 frames a second (detection took 135 to 600 ms), with gaps of up to 2.7 s. Guidance
-treats the pad as lost after 1 s without a detection and climbs to find it again. `2.0`
-searches a smaller image, so it is faster but sees small or far tags less well; it has not
-been measured in Pi-in-the-loop.
+**Why `1.0` was still not enough (gaps).** At full size the Pi was too slow: in one
+Pi-in-the-loop run it processed only about 1.7 frames a second (detection took 135 to
+600 ms), with gaps of up to 2.7 s. Guidance treats the pad as lost after 1 s without a
+detection, so it kept giving up the descent and climbing.
+
+**Why `2.0` works.** The outline search runs on an image with a quarter of the pixels, so
+detection is much faster and the gaps no longer upset the landing (confirmed on the Pi, with
+`record:=false`, which also takes load off it). The price is that small or far tags are
+seen less well.
