@@ -247,6 +247,15 @@ git submodule update --init --depth 1               # px4_msgs
   to date (`sudo apt upgrade`).
 
 ## 12. GPS clock: `time_synchro_gps_sys` (after every build of it)
+> **⚠ Before flying, after any Pi-in-the-loop session:** comment out the `server <pc-ip>`
+> line in the Pi's `/etc/chrony/chrony.conf` and restart chrony. Left in, the Pi follows
+> the PC's clock instead of only the GPS time sync.
+> ```bash
+> sudo sed -i -E 's/^([[:space:]]*server[[:space:]])/# \1/' /etc/chrony/chrony.conf
+> sudo systemctl restart chrony
+> ```
+> `mocap_environment.sh` and `hw_environment.sh` print a warning while the line is active.
+
 The Pi has no battery clock; `time_synchro_gps_sys` sets it from PX4's GPS time, then exits.
 It needs a capability instead of sudo, and the ROS libraries registered with the system
 loader (a program with a capability ignores `LD_LIBRARY_PATH`). One script does both:

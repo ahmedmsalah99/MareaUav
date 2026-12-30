@@ -33,6 +33,15 @@ must stand **level on the floor** when the mocap node starts.
 * `list_mocap_home.txt`: no pad: take off, go to (0, 0, 2 m), land below (platform=0).
 
 ## 4. Procedure
+> **⚠ Before flying, after any Pi-in-the-loop session:** comment out the `server <pc-ip>`
+> line in the Pi's `/etc/chrony/chrony.conf` and restart chrony. Left in, the Pi follows
+> the PC's clock instead of only the GPS time sync.
+> ```bash
+> sudo sed -i -E 's/^([[:space:]]*server[[:space:]])/# \1/' /etc/chrony/chrony.conf
+> sudo systemctl restart chrony
+> ```
+> `mocap_environment.sh` and `hw_environment.sh` print a warning while the line is active.
+
 1. Pi on, battery in, drone level on the floor, RC transmitter on, USB unplugged.
    On lab days: `sudo timedatectl set-ntp false` (GPS is the only clock source).
 2. In a terminal on the Pi:

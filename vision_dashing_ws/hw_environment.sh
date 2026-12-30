@@ -27,4 +27,10 @@ if [ ! -f "$WRITEBACK_FILE" ]; then
     sudo sysctl -q --system && echo "SD-card writeback limits set ($WRITEBACK_FILE)."
 fi
 
+# Left over from Pi-in-the-loop: a chrony "server" line makes the Pi follow a PC's clock.
+if grep -qE '^[[:space:]]*server[[:space:]]' /etc/chrony/chrony.conf 2>/dev/null; then
+  printf '\033[1;31m\nWARNING: /etc/chrony/chrony.conf still has a "server" line (Pi-in-the-loop).\n'
+  printf 'Comment it out before flying, then: sudo systemctl restart chrony\n\n\033[0m'
+fi
+
 echo "done!!!"
