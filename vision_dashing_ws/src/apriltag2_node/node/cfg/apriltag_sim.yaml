@@ -8,7 +8,7 @@
         z_up: true             # rotate about x-axis to have Z pointing upwards
 
         # see "apriltag.h" for more documentation on these optional parameters
-        decimate: 0.0           # decimate resolution for quad detection
+        decimate: 2.0           # quad detection downscale, as mocap/hw; 1.0 was too slow on the Pi. Never 0: the library divides by it, and on the Pi (ARM) no tag is then found
         blur: 0.0               # sigma of Gaussian blur for quad detection
         refine-edges: 1         # snap to strong gradients
         threads: 1              # number of threads

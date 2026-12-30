@@ -76,3 +76,43 @@ Expected: the HC-SR04 is valid only between 0.21 and 0.38 m (above: no echo; lan
 * Old SITL build files: `make clean` in `PX4-Autopilot`, then `make px4_sitl gazebo-classic_iris__<world>`.
 * You edited the repo copy (`MareaUav/Firmware/`) instead of PX4's
   (`Tools/simulation/gazebo-classic/sitl_gazebo-classic/`).
+
+## AprilTag finds no tags on the Pi, but does on the PC (`decimate`)
+
+`decimate` (in `cfg/apriltag_<sim|mocap|hw>.yaml`) is how much the image is shrunk before
+the library looks for tag outlines: `1.0` = full size, `2.0` = half size in each direction.
+
+| file | used by | `decimate` |
+|---|---|---|
+| `apriltag_sim.yaml` | sim, sim mocap, Pi-in-the-loop | `2.0` |
+| `apriltag_mocap.yaml`, `apriltag_hw.yaml` | lab and drone | `2.0` |
+
+**Why `0.0` failed.** The smallest tag width the library accepts is computed as
+(AprilTag 3.0.0, `apriltag_quad_thresh.c`):
+```c
+min_tag_width /= td->quad_decimate;      // int /= float; 8 for 36h11
+if (min_tag_width < 3) min_tag_width = 3;
+```
+With `0.0` the division gives infinity, and converting infinity to `int` is undefined in C:
+
+| CPU | result | effect |
+|---|---|---|
+| x86 (PC) | most negative int, then raised to 3 | tags found |
+| ARM (Pi) | largest int | every tag is "too small": nothing found |
+
+So the same code and config worked on the PC and found nothing on the Pi. The lab and drone
+configs use `2.0`, so the Pi had never run `0.0` before Pi-in-the-loop. Reproduced under
+arm64 emulation: `0.0` found 0 of 12 test tags, `1.0` found 12 of 12. **Never set `0`.**
+
+**Why `1.0` detects.** 8 / 1 = 8 pixels, a normal limit on both CPUs, and the image is used
+at full size (what `0.0` did by accident on the PC).
+
+**Why `1.0` was still not enough (gaps).** At full size the Pi was too slow: in one
+Pi-in-the-loop run it processed only about 1.7 frames a second (detection took 135 to
+600 ms), with gaps of up to 2.7 s. Guidance treats the pad as lost after 1 s without a
+detection, so it kept giving up the descent and climbing.
+
+**Why `2.0` works.** The outline search runs on an image with a quarter of the pixels, so
+detection is much faster and the gaps no longer upset the landing (confirmed on the Pi, with
+`record:=false`, which also takes load off it). The price is that small or far tags are
+seen less well.
