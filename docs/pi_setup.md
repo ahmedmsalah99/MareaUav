@@ -194,6 +194,22 @@ MAKEFLAGS=-j1 colcon build --parallel-workers 1 \
 ### Building on a PC instead (Docker)
 The Pi is `arm64`; `vision_dashing_ws/pi_docker/` builds the workspace for it on a PC with
 Docker, in an emulated Ubuntu 22.04 / ROS 2 Humble container.
+
+**Before the first build: a current arm64 emulator (QEMU).** With an old one, building the
+image fails with `qemu: uncaught target signal 11 (Segmentation fault)` (in `libc-bin`).
+`build.sh` installs QEMU only when none is registered, so it won't replace an old one:
+```bash
+docker pull tonistiigi/binfmt:latest
+docker run --privileged --rm tonistiigi/binfmt --uninstall qemu-aarch64   # an error here is fine if none was registered
+docker run --privileged --rm tonistiigi/binfmt --install arm64
+docker run --rm --platform linux/arm64 ubuntu:22.04 uname -m               # must print aarch64
+```
+This changes a **system-wide** setting: the emulator is registered in the Linux kernel, which
+the whole PC and all containers share. It only affects running arm64 programs and is gone at
+the next reboot; to remove it sooner, run the `--uninstall` line again. If a distribution
+package (`qemu-user-static`) registers an old QEMU at boot, repeat these steps after rebooting.
+
+Then build:
 ```bash
 cd <repo>/vision_dashing_ws
 git submodule update --init --depth 1               # px4_msgs
