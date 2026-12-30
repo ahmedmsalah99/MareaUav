@@ -1,7 +1,7 @@
 # Pi-in-the-loop (mocap sim)
 
 The PC runs Gazebo and PX4 SITL. The Raspberry Pi runs our nodes and the Micro XRCE-DDS
-agent, over a wired link. The Pixracer is not used: leave it disconnected.
+agent, over a wired link (over Wi-Fi: [hitl_wifi.md](hitl_wifi.md)). The Pixracer is not used: leave it disconnected.
 
 | PC (10.0.0.1) | Pi (10.0.0.2) |
 |---|---|
