@@ -94,11 +94,29 @@ echo "source /opt/ros/humble/setup.bash" >> ~/.bashrc
 
 ## 6. ROS 2 packages used by our launches
 ```bash
-sudo apt install -y ros-humble-apriltag ros-humble-v4l2-camera ros-humble-image-transport-plugins \
+sudo apt install -y ros-humble-v4l2-camera ros-humble-image-transport-plugins \
                     ros-humble-topic-tools ros-humble-rosbag2-storage-default-plugins
 ```
-`ros-humble-apriltag` is the AprilTag library our `apriltag2_node` builds against (its headers
-sit in an `apriltag/` subfolder, which our CMake adds to the include path).
+**AprilTag library: 3.0.x from source, not `ros-humble-apriltag`.** Our nodes set the
+detector's `debug` as an `int`; from 3.3.0 it is a `bool`, and the node dies with
+`parameter 'debug' has invalid type: expected [bool] got [integer]`. The apt package is
+3.4.x.
+```bash
+cd ~
+git clone --depth 1 -b v3.0.0 https://github.com/AprilRobotics/apriltag.git
+cd apriltag
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j1
+sudo cmake --install build && sudo ldconfig
+```
+If `ros-humble-apriltag` is already installed, ROS finds it first: remove it
+(`sudo apt remove ros-humble-apriltag`) and rebuild `apriltag2_node` and
+`apriltag2_rescue_node` from a clean `build/` folder. The headers install in an `apriltag/`
+subfolder, which our CMake adds to the include path.
+
+The Docker build (`vision_dashing_ws/pi_docker/Dockerfile`) does this itself, with the
+library linked **statically** into our nodes (it changes `SHARED` to `STATIC` in AprilTag's
+`CMakeLists.txt`), so a Docker-built `install/` does not use the Pi's library.
 
 ## 7. Libraries our packages need
 **wiringPi** (HC-SR04 driver, GPIO): build the `.deb` from the maintained fork:
