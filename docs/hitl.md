@@ -74,6 +74,13 @@ M2M_MODE=3 MAKEFLAGS=-j1 colcon build --parallel-workers 1 --build-base build_si
 ```
 The PC needs the normal sim build ([simulation.md](simulation.md)) for Gazebo and its plugins.
 
+The Pi also needs `topic_tools` (the sim launch turns Gazebo's sonar scan into a range with
+it; it is in [pi_setup.md](pi_setup.md) section 6, the lab launch does not use it):
+```bash
+sudo apt install -y ros-humble-topic-tools
+ros2 pkg prefix topic_tools      # /opt/ros/humble
+```
+
 ## 4. Point PX4 SITL at the Pi (once)
 Start the sim (section 5, step 2), then in the `pxh>` console:
 ```

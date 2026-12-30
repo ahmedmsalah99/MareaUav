@@ -20,7 +20,8 @@ Two modes:
    cd ~
    git clone --recursive -b humble_full_merge_heave_est https://github.com/ahmedmsalah99/MareaUav.git
    ```
-5. **AprilTag library:** `sudo apt install -y ros-humble-apriltag`.
+5. **AprilTag library:** 3.0.x built from source, **not** `ros-humble-apriltag`: see
+   [pi_setup.md](pi_setup.md) section 6 (same commands on the PC).
 6. **Micro XRCE-DDS Agent v2.4.2:** as in [pi_setup.md](pi_setup.md#7-libraries-our-packages-need)
    (plain `make` is fine on the PC).
 7. **PX4 v1.16.1 with Gazebo Classic:**
