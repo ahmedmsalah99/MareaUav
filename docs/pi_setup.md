@@ -95,7 +95,8 @@ echo "source /opt/ros/humble/setup.bash" >> ~/.bashrc
 ## 6. ROS 2 packages used by our launches
 ```bash
 sudo apt install -y ros-humble-v4l2-camera ros-humble-image-transport-plugins \
-                    ros-humble-topic-tools ros-humble-rosbag2-storage-default-plugins
+                    ros-humble-topic-tools ros-humble-rosbag2-storage-default-plugins \
+                    ros-humble-rosbag2-storage-mcap    # the recorder's default format
 ```
 **AprilTag library: 3.0.x from source, not `ros-humble-apriltag`.** Our nodes set the
 detector's `debug` as an `int`; from 3.3.0 it is a `bool`, and the node dies with

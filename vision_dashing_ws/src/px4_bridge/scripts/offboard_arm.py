@@ -163,8 +163,11 @@ class OffboardArmer(Node):
         if name is None:
             return  # someone else's command
         result = ACK_RESULT.get(msg.result, 'UNKNOWN({})'.format(msg.result))
-        log = self.get_logger().info if msg.result == 0 else self.get_logger().error
-        log('ACK {}: {}'.format(name, result))
+        # Two call sites: rclpy refuses a different severity from the same line.
+        if msg.result == 0:
+            self.get_logger().info('ACK {}: {}'.format(name, result))
+        else:
+            self.get_logger().error('ACK {}: {}'.format(name, result))
 
     def _on_status(self, msg):
         self.is_offboard = msg.nav_state == NAV_STATE_OFFBOARD
